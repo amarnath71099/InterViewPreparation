@@ -12,7 +12,7 @@ export const topics = [
           {
             id: 'intro1',
             question: 'Tell me about yourself.',
-            answer: 'Hi, I\'m Amarnath. I\'m a Full Stack Developer with around 4.5 years of experience. I completed my Diploma in Computer Engineering and then my B.E. in Computer Science from Anna University.\n\nI\'ve been working at SBNA Software Solutions in Coimbatore since September 2021. My main work involves building web and mobile applications using Angular on the frontend and ASP.NET Core on the backend. I also work with Ionic for mobile apps — both Android and iOS — and I\'ve handled app releases on Google Play Store and Apple App Store.\n\nOn the cloud side, I work with Azure App Service and I\'ve set up CI/CD pipelines using GitLab to automate deployments. For databases, I use SQL Server and PostgreSQL.\n\nI also use AI tools like Claude AI and GitHub Copilot in my day-to-day work to code faster and better.\n\nI enjoy working in team environments and I\'m comfortable taking ownership from development to deployment.',
+            answer: 'Hi, I\'m Amarnath. I\'m a Full Stack Developer with around 4.5 years of experience. I completed my Diploma in Computer Engineering and then my B.E. in Computer Science from Anna University.\n\nI\'ve been working at SBNA Software Solutions in Coimbatore since September 2021. My main work involves building web and mobile applications using Angular on the frontend and ASP.NET Core on the backend. I also work with Ionic for mobile apps — both Android and iOS — and I\'ve handled app releases on Google Play Store and Apple App Store.\n\nI have worked on Healthcare and RCM (Revenue Cycle Management) domain projects — building modules for patient data workflows, billing, and claims processing.\n\nOn the cloud side, I work with Azure App Service and I\'ve set up CI/CD pipelines using GitLab to automate deployments. For databases, I use SQL Server and PostgreSQL.\n\nI also use AI tools like Claude AI and GitHub Copilot in my day-to-day work to code faster and better.\n\nI enjoy working in team environments and I\'m comfortable taking ownership from development to deployment.',
           },
           {
             id: 'intro2',
@@ -866,6 +866,302 @@ export const topics = [
             id: 'hrs2',
             question: 'How do you evaluate a job offer beyond salary?',
             answer: 'Demonstrates strategic thinking and self-awareness about what drives your long-term career.\n\n📌 Total Compensation Framework:\nBase salary is just the start. Evaluate these factors:\n\n💰 Financial:\n• Base salary\n• Bonus structure (guaranteed vs performance vs discretionary)\n• Pension/401k employer contribution\n• Stock / ESOP / RSUs\n• Signing bonus (one-time, may have clawback clause — read carefully)\n• Annual salary review cadence\n\n🚀 Career Growth:\n• Learning budget (courses, conferences, certifications)\n• Promotion timeline and clarity (how does progression work?)\n• Mentorship and coaching available\n• Access to senior/expert engineers to learn from\n\n🏠 Quality of Life:\n• Remote/hybrid flexibility (days in office, core hours)\n• On-call obligations and compensation\n• Holiday allowance\n• Parental leave policy\n• Health / dental / wellbeing benefits\n\n🏢 Company Stability:\n• Funding runway (startup) or revenue stability (established)\n• Team size and growth trajectory\n• Engineering culture signals (blog, open-source, tech talks)\n\n📌 Practical Example:\n"Two offers: Company A pays £70K in-office 5 days/week. Company B pays £65K with 3 days remote, £2K learning budget, strong pension. For someone with a long commute and a family, Company B\'s total package could easily be worth more in time, learning, and wellbeing — even at £5K less salary."',
+          },
+        ],
+      },
+    ],
+  },
+  // ─── JavaScript Fundamentals ───────────────────────────────────────────────
+  {
+    id: 'javascript',
+    label: 'JavaScript',
+    icon: '🟡',
+    color: '#f0c030',
+    subtopics: [
+      {
+        id: 'js-core',
+        label: 'Core Concepts',
+        questions: [
+          {
+            id: 'js1',
+            question: 'What is the difference between var, let, and const?',
+            answer: 'var: Function-scoped, hoisted to top of function, can be re-declared.\nlet: Block-scoped, hoisted but not initialized (Temporal Dead Zone), cannot be re-declared.\nconst: Block-scoped, must be initialized at declaration, cannot be reassigned.\n\n📌 Practical Example:\nvar x = 1;\nif (true) { var x = 2; } // same variable\nconsole.log(x); // 2\n\nlet y = 1;\nif (true) { let y = 2; } // different variable\nconsole.log(y); // 1\n\nconst obj = { name: "Amar" };\nobj.name = "Updated"; // allowed — object contents can change\n// obj = {}; // Error — reassignment not allowed\n\nRule: Use const by default, let when you need to reassign, avoid var.',
+          },
+          {
+            id: 'js2',
+            question: 'What is a closure in JavaScript?',
+            answer: 'A closure is a function that remembers variables from its outer scope even after the outer function has returned.\n\n📌 Practical Example:\nfunction counter() {\n  let count = 0;\n  return function() {\n    count++;\n    return count;\n  };\n}\n\nconst increment = counter();\nconsole.log(increment()); // 1\nconsole.log(increment()); // 2\nconsole.log(increment()); // 3\n\nWhy it works: The inner function closes over the count variable — it keeps a reference to it even after counter() has finished.\n\nReal use cases:\n• Data privacy (module pattern)\n• Factory functions\n• Memoization / caching\n• Event handlers with captured state',
+          },
+          {
+            id: 'js3',
+            question: 'Explain the JavaScript Event Loop.',
+            answer: 'JavaScript is single-threaded. The Event Loop allows async operations without blocking.\n\nComponents:\n• Call Stack: Executes synchronous code\n• Web APIs: setTimeout, fetch, DOM events run here (outside JS engine)\n• Callback Queue (Macro): setTimeout, setInterval callbacks wait here\n• Microtask Queue: Promise .then(), async/await — runs BEFORE macro queue\n• Event Loop: Moves tasks from queues to call stack when stack is empty\n\n📌 Practical Example:\nconsole.log("1");\nsetTimeout(() => console.log("2"), 0);\nPromise.resolve().then(() => console.log("3"));\nconsole.log("4");\n\n// Output: 1, 4, 3, 2\n// Why: Sync first (1,4), then microtask (3), then macro (2)\n\nKey rule: Microtasks (Promises) always run before macrotasks (setTimeout).',
+          },
+          {
+            id: 'js4',
+            question: 'What is hoisting in JavaScript?',
+            answer: 'Hoisting is JavaScript\'s behavior of moving declarations to the top of their scope before execution.\n\nvar: Hoisted and initialized as undefined.\nfunction declarations: Fully hoisted — can be called before defined.\nlet/const: Hoisted but NOT initialized — Temporal Dead Zone (TDZ) causes ReferenceError if accessed early.\n\n📌 Practical Example:\nconsole.log(a); // undefined (var hoisted)\nvar a = 5;\n\ngreet(); // "Hello" — function declaration hoisted\nfunction greet() { console.log("Hello"); }\n\nconsole.log(b); // ReferenceError — TDZ\nlet b = 10;',
+          },
+          {
+            id: 'js5',
+            question: 'What is the difference between == and ===?',
+            answer: '== (loose equality): Compares values after type coercion.\n=== (strict equality): Compares values AND types — no coercion.\n\n📌 Practical Example:\nconsole.log(0 == false);   // true  (coercion: false → 0)\nconsole.log(0 === false);  // false (different types)\nconsole.log("" == false);  // true  (coercion)\nconsole.log(null == undefined); // true (special case)\nconsole.log(null === undefined); // false\n\nRule: Always use === to avoid unexpected coercion bugs.',
+          },
+          {
+            id: 'js6',
+            question: 'What are Promises and how do they work?',
+            answer: 'A Promise represents a value that may be available now, in the future, or never.\n\nStates: pending → fulfilled / rejected\n\n📌 Practical Example:\nconst fetchData = new Promise((resolve, reject) => {\n  setTimeout(() => resolve("Data loaded"), 1000);\n});\n\nfetchData\n  .then(data => console.log(data))   // "Data loaded"\n  .catch(err => console.error(err))\n  .finally(() => console.log("Done"));\n\n// Promise.all — run in parallel, wait for all\nconst [user, orders] = await Promise.all([\n  fetch("/api/user"),\n  fetch("/api/orders")\n]);\n\n// Promise.allSettled — get results even if some fail\n// Promise.race — returns first to resolve/reject',
+          },
+          {
+            id: 'js7',
+            question: 'What is the difference between call, apply, and bind?',
+            answer: 'All three set the "this" context of a function.\n\ncall: Invokes immediately, args passed one by one.\napply: Invokes immediately, args passed as an array.\nbind: Returns a new function with bound "this" — does NOT invoke immediately.\n\n📌 Practical Example:\nconst person = { name: "Amar" };\n\nfunction greet(city, country) {\n  console.log(`${this.name} from ${city}, ${country}`);\n}\n\ngreet.call(person, "Chennai", "India");   // Amar from Chennai, India\ngreet.apply(person, ["Chennai", "India"]); // same\n\nconst boundGreet = greet.bind(person, "Chennai");\nboundGreet("India"); // Amar from Chennai, India',
+          },
+          {
+            id: 'js8',
+            question: 'What is the difference between null, undefined, and NaN?',
+            answer: 'undefined: Variable declared but not assigned a value.\nnull: Intentional absence of value — explicitly set by developer.\nNaN: Result of an invalid number operation — "Not a Number".\n\n📌 Practical Example:\nlet a;              // undefined\nlet b = null;       // null — intentional empty\nlet c = "text" * 2; // NaN\n\nconsole.log(typeof undefined); // "undefined"\nconsole.log(typeof null);      // "object" (JS quirk!)\nconsole.log(typeof NaN);       // "number" (another quirk!)\n\nconsole.log(isNaN("hello"));   // true\nconsole.log(Number.isNaN("hello")); // false — stricter check\nconsole.log(Number.isNaN(NaN));     // true',
+          },
+        ],
+      },
+      {
+        id: 'js-advanced',
+        label: 'Advanced JS',
+        questions: [
+          {
+            id: 'js9',
+            question: 'What is prototypal inheritance in JavaScript?',
+            answer: 'Every JS object has a prototype — an object it inherits properties and methods from. This chain continues until null.\n\n📌 Practical Example:\nconst animal = {\n  speak() { console.log(`${this.name} makes a sound`); }\n};\n\nconst dog = Object.create(animal);\ndog.name = "Bruno";\ndog.speak(); // Bruno makes a sound\n// dog.__proto__ === animal\n\n// ES6 Class (syntactic sugar over prototypes)\nclass Animal {\n  constructor(name) { this.name = name; }\n  speak() { console.log(`${this.name} speaks`); }\n}\nclass Dog extends Animal {\n  speak() { console.log(`${this.name} barks`); }\n}\nnew Dog("Rex").speak(); // Rex barks',
+          },
+          {
+            id: 'js10',
+            question: 'What is debouncing and throttling?',
+            answer: 'Debounce: Delays execution until after a pause in calls — fires ONCE after user stops.\nThrottle: Limits execution to once per interval — fires at a regular rate.\n\n📌 Practical Example:\n// Debounce — search input (wait until user stops typing)\nfunction debounce(fn, delay) {\n  let timer;\n  return function(...args) {\n    clearTimeout(timer);\n    timer = setTimeout(() => fn(...args), delay);\n  };\n}\nconst search = debounce(val => fetchResults(val), 400);\ninput.addEventListener("input", e => search(e.target.value));\n\n// Throttle — scroll event (fire max once per 200ms)\nfunction throttle(fn, limit) {\n  let last = 0;\n  return function(...args) {\n    const now = Date.now();\n    if (now - last >= limit) { last = now; fn(...args); }\n  };\n}\nwindow.addEventListener("scroll", throttle(handleScroll, 200));',
+          },
+          {
+            id: 'js11',
+            question: 'What are ES6+ features you use regularly?',
+            answer: 'Key ES6+ features:\n\n• Arrow functions: const add = (a, b) => a + b;\n• Destructuring: const { name, age } = user;\n• Spread/Rest: const merged = {...obj1, ...obj2};\n• Template literals: `Hello ${name}`\n• Optional chaining: user?.address?.city\n• Nullish coalescing: value ?? "default"\n• Modules: import/export\n• async/await\n• Array methods: .map(), .filter(), .reduce(), .find()\n\n📌 Practical Example:\nconst users = [\n  { name: "Amar", age: 26, active: true },\n  { name: "Raj", age: 30, active: false },\n];\n\n// Get names of active users\nconst activeNames = users\n  .filter(u => u.active)\n  .map(u => u.name);\n// ["Amar"]\n\n// Optional chaining + nullish coalescing\nconst city = user?.address?.city ?? "Unknown";',
+          },
+          {
+            id: 'js12',
+            question: 'What is the difference between deep copy and shallow copy?',
+            answer: 'Shallow copy: Copies top-level properties only — nested objects are still referenced.\nDeep copy: Copies everything recursively — fully independent.\n\n📌 Practical Example:\nconst original = { name: "Amar", address: { city: "Chennai" } };\n\n// Shallow copy\nconst shallow = { ...original };\nshallow.address.city = "Coimbatore";\nconsole.log(original.address.city); // "Coimbatore" — mutated!\n\n// Deep copy (simple objects)\nconst deep = JSON.parse(JSON.stringify(original));\ndeep.address.city = "Tenkasi";\nconsole.log(original.address.city); // "Coimbatore" — safe!\n\n// Note: JSON.parse/stringify loses functions and undefined values\n// Use structuredClone() in modern JS:\nconst deep2 = structuredClone(original);',
+          },
+        ],
+      },
+    ],
+  },
+  // ─── DSA ──────────────────────────────────────────────────────────────────
+  {
+    id: 'dsa',
+    label: 'DSA',
+    icon: '🧮',
+    color: '#e07b39',
+    subtopics: [
+      {
+        id: 'dsa-arrays',
+        label: 'Arrays & Strings',
+        questions: [
+          {
+            id: 'dsa1',
+            question: 'Reverse a string without using built-in reverse().',
+            answer: 'Use two pointers — swap from both ends moving toward center.\n\n📌 Practical Example:\nfunction reverseString(str) {\n  const arr = str.split("");\n  let left = 0, right = arr.length - 1;\n  while (left < right) {\n    [arr[left], arr[right]] = [arr[right], arr[left]];\n    left++;\n    right--;\n  }\n  return arr.join("");\n}\n\nconsole.log(reverseString("hello")); // "olleh"\nconsole.log(reverseString("Amar"));  // "ramA"\n\nTime: O(n) | Space: O(n)',
+          },
+          {
+            id: 'dsa2',
+            question: 'Find the two numbers in an array that add up to a target (Two Sum).',
+            answer: 'Use a HashMap to store visited numbers — O(n) solution.\n\n📌 Practical Example:\nfunction twoSum(nums, target) {\n  const map = new Map();\n  for (let i = 0; i < nums.length; i++) {\n    const complement = target - nums[i];\n    if (map.has(complement)) {\n      return [map.get(complement), i];\n    }\n    map.set(nums[i], i);\n  }\n  return [];\n}\n\nconsole.log(twoSum([2, 7, 11, 15], 9)); // [0, 1]\nconsole.log(twoSum([3, 2, 4], 6));       // [1, 2]\n\nTime: O(n) | Space: O(n)',
+          },
+          {
+            id: 'dsa3',
+            question: 'Check if a string is a palindrome.',
+            answer: 'Compare characters from both ends — ignore non-alphanumeric characters.\n\n📌 Practical Example:\nfunction isPalindrome(s) {\n  const clean = s.toLowerCase().replace(/[^a-z0-9]/g, "");\n  let left = 0, right = clean.length - 1;\n  while (left < right) {\n    if (clean[left] !== clean[right]) return false;\n    left++; right--;\n  }\n  return true;\n}\n\nconsole.log(isPalindrome("racecar")); // true\nconsole.log(isPalindrome("A man a plan a canal Panama")); // true\nconsole.log(isPalindrome("hello"));   // false\n\nTime: O(n) | Space: O(1)',
+          },
+          {
+            id: 'dsa4',
+            question: 'Find the maximum sum subarray (Kadane\'s Algorithm).',
+            answer: 'Track current sum and global max — reset current sum when it goes negative.\n\n📌 Practical Example:\nfunction maxSubArray(nums) {\n  let maxSum = nums[0];\n  let currentSum = nums[0];\n\n  for (let i = 1; i < nums.length; i++) {\n    currentSum = Math.max(nums[i], currentSum + nums[i]);\n    maxSum = Math.max(maxSum, currentSum);\n  }\n  return maxSum;\n}\n\nconsole.log(maxSubArray([-2,1,-3,4,-1,2,1,-5,4])); // 6 ([4,-1,2,1])\nconsole.log(maxSubArray([1]));\t// 1\nconsole.log(maxSubArray([5,4,-1,7,8])); // 23\n\nTime: O(n) | Space: O(1)',
+          },
+          {
+            id: 'dsa5',
+            question: 'Remove duplicates from a sorted array in-place.',
+            answer: 'Use two pointers — slow pointer tracks unique position.\n\n📌 Practical Example:\nfunction removeDuplicates(nums) {\n  if (nums.length === 0) return 0;\n  let slow = 0;\n  for (let fast = 1; fast < nums.length; fast++) {\n    if (nums[fast] !== nums[slow]) {\n      slow++;\n      nums[slow] = nums[fast];\n    }\n  }\n  return slow + 1;\n}\n\nconst arr = [1, 1, 2, 3, 3, 4];\nconst len = removeDuplicates(arr);\nconsole.log(arr.slice(0, len)); // [1, 2, 3, 4]\n\nTime: O(n) | Space: O(1)',
+          },
+        ],
+      },
+      {
+        id: 'dsa-sorting',
+        label: 'Sorting & Searching',
+        questions: [
+          {
+            id: 'dsa6',
+            question: 'Implement Binary Search.',
+            answer: 'Works only on sorted arrays. Halve the search space each iteration.\n\n📌 Practical Example:\nfunction binarySearch(arr, target) {\n  let left = 0, right = arr.length - 1;\n  while (left <= right) {\n    const mid = Math.floor((left + right) / 2);\n    if (arr[mid] === target) return mid;\n    if (arr[mid] < target) left = mid + 1;\n    else right = mid - 1;\n  }\n  return -1; // not found\n}\n\nconsole.log(binarySearch([1,3,5,7,9,11], 7));  // 3\nconsole.log(binarySearch([1,3,5,7,9,11], 6));  // -1\n\nTime: O(log n) | Space: O(1)',
+          },
+          {
+            id: 'dsa7',
+            question: 'Explain Bubble Sort and its time complexity.',
+            answer: 'Repeatedly compare adjacent elements and swap if out of order. Largest bubbles to end each pass.\n\n📌 Practical Example:\nfunction bubbleSort(arr) {\n  const n = arr.length;\n  for (let i = 0; i < n - 1; i++) {\n    let swapped = false;\n    for (let j = 0; j < n - i - 1; j++) {\n      if (arr[j] > arr[j + 1]) {\n        [arr[j], arr[j + 1]] = [arr[j + 1], arr[j]];\n        swapped = true;\n      }\n    }\n    if (!swapped) break; // already sorted\n  }\n  return arr;\n}\n\nconsole.log(bubbleSort([64, 34, 25, 12, 22]));\n// [12, 22, 25, 34, 64]\n\nTime: O(n²) worst | O(n) best (already sorted) | Space: O(1)',
+          },
+          {
+            id: 'dsa8',
+            question: 'What is the Big O notation? Explain common complexities.',
+            answer: 'Big O describes how an algorithm\'s time/space grows as input size grows.\n\nCommon complexities (best to worst):\n• O(1)      — Constant: array index access\n• O(log n)  — Logarithmic: binary search\n• O(n)      — Linear: single loop\n• O(n log n)— Linearithmic: merge sort, quicksort avg\n• O(n²)     — Quadratic: nested loops, bubble sort\n• O(2ⁿ)     — Exponential: recursive fibonacci\n\n📌 Practical Example:\n// O(1)\nconst first = arr[0];\n\n// O(n)\nfor (let i = 0; i < arr.length; i++) { ... }\n\n// O(n²)\nfor (let i = 0; i < n; i++)\n  for (let j = 0; j < n; j++) { ... }\n\n// O(log n)\nbinarySearch(sortedArr, target);',
+          },
+        ],
+      },
+      {
+        id: 'dsa-linkedlist',
+        label: 'Linked List & Stack',
+        questions: [
+          {
+            id: 'dsa9',
+            question: 'Reverse a linked list.',
+            answer: 'Use three pointers: prev, current, next. Iterate and reverse links.\n\n📌 Practical Example:\nclass Node {\n  constructor(val) { this.val = val; this.next = null; }\n}\n\nfunction reverseList(head) {\n  let prev = null;\n  let curr = head;\n  while (curr) {\n    const next = curr.next;\n    curr.next = prev;\n    prev = curr;\n    curr = next;\n  }\n  return prev;\n}\n\n// 1 -> 2 -> 3 -> null becomes 3 -> 2 -> 1 -> null\n\nTime: O(n) | Space: O(1)',
+          },
+          {
+            id: 'dsa10',
+            question: 'Implement a Stack using an array.',
+            answer: 'Stack is LIFO (Last In First Out). Use array push/pop.\n\n📌 Practical Example:\nclass Stack {\n  constructor() { this.items = []; }\n  push(item)  { this.items.push(item); }\n  pop()       { return this.items.pop(); }\n  peek()      { return this.items[this.items.length - 1]; }\n  isEmpty()   { return this.items.length === 0; }\n  size()      { return this.items.length; }\n}\n\nconst stack = new Stack();\nstack.push(1); stack.push(2); stack.push(3);\nconsole.log(stack.peek()); // 3\nconsole.log(stack.pop());  // 3\nconsole.log(stack.size()); // 2\n\nUse cases: Undo/redo, browser history, function call stack, balanced brackets check.',
+          },
+        ],
+      },
+    ],
+  },
+  // ─── React ────────────────────────────────────────────────────────────────
+  {
+    id: 'react',
+    label: 'React',
+    icon: '⚛️',
+    color: '#61dafb',
+    subtopics: [
+      {
+        id: 'react-core',
+        label: 'Core Concepts',
+        questions: [
+          {
+            id: 'react1',
+            question: 'What is the Virtual DOM and how does React use it?',
+            answer: 'Virtual DOM is a lightweight in-memory representation of the real DOM.\n\nHow it works:\n1. React keeps a virtual DOM tree in memory\n2. When state changes, React creates a new virtual DOM tree\n3. React diffs the new tree vs the old tree (reconciliation)\n4. Only the changed nodes are updated in the real DOM (patching)\n\nWhy it\'s faster: Real DOM operations are expensive. Batching and minimizing DOM updates improves performance.\n\n📌 Practical Example:\n// When you do:\nsetCount(count + 1);\n// React doesn\'t immediately update the DOM.\n// It updates the virtual DOM, diffs it,\n// and only updates the specific <span> showing the count.',
+          },
+          {
+            id: 'react2',
+            question: 'What are React Hooks? Explain useState and useEffect.',
+            answer: 'Hooks let you use state and lifecycle features in functional components.\n\nuseState: Adds local state to a functional component.\nuseEffect: Runs side effects after render (data fetch, subscriptions, DOM changes).\n\n📌 Practical Example:\nimport { useState, useEffect } from "react";\n\nfunction UserProfile({ userId }) {\n  const [user, setUser] = useState(null);\n  const [loading, setLoading] = useState(true);\n\n  useEffect(() => {\n    setLoading(true);\n    fetch(`/api/users/${userId}`)\n      .then(r => r.json())\n      .then(data => { setUser(data); setLoading(false); });\n\n    return () => { /* cleanup — cancel fetch if unmounted */ };\n  }, [userId]); // re-runs when userId changes\n\n  if (loading) return <div>Loading...</div>;\n  return <div>{user?.name}</div>;\n}',
+          },
+          {
+            id: 'react3',
+            question: 'What is the difference between props and state?',
+            answer: 'Props: Data passed from parent to child — read-only, immutable in the child.\nState: Data managed inside the component — mutable, triggers re-render when changed.\n\n📌 Practical Example:\n// Props — passed in, cannot change\nfunction Greeting({ name }) {\n  return <h1>Hello, {name}!</h1>;\n}\n<Greeting name="Amar" />\n\n// State — managed inside, can change\nfunction Counter() {\n  const [count, setCount] = useState(0);\n  return (\n    <button onClick={() => setCount(count + 1)}>\n      Count: {count}\n    </button>\n  );\n}\n\nRule: Props flow down (parent → child). State lives where it\'s needed — lift it up if siblings need it.',
+          },
+          {
+            id: 'react4',
+            question: 'What is useContext and when do you use it?',
+            answer: 'useContext provides a way to pass data through the component tree without prop drilling.\n\n📌 Practical Example:\n// 1. Create context\nconst ThemeContext = React.createContext("light");\n\n// 2. Provide at top level\nfunction App() {\n  return (\n    <ThemeContext.Provider value="dark">\n      <Toolbar />\n    </ThemeContext.Provider>\n  );\n}\n\n// 3. Consume anywhere in the tree\nfunction Button() {\n  const theme = useContext(ThemeContext);\n  return <button className={theme}>Click</button>;\n}\n\nUse for: Auth user, theme, language/locale, global config.\nDon\'t use for: Frequently changing data (causes all consumers to re-render) — use state management (Redux/Zustand) instead.',
+          },
+          {
+            id: 'react5',
+            question: 'What is useMemo and useCallback? When should you use them?',
+            answer: 'useMemo: Memoizes the result of an expensive calculation — recomputes only when dependencies change.\nuseCallback: Memoizes a function reference — prevents child re-renders when passing callbacks.\n\n📌 Practical Example:\n// useMemo — expensive calculation\nconst sortedList = useMemo(() => {\n  return bigList.sort((a, b) => a.price - b.price);\n}, [bigList]); // only re-sorts when bigList changes\n\n// useCallback — stable function reference\nconst handleClick = useCallback((id) => {\n  dispatch(deleteItem(id));\n}, [dispatch]);\n\n// Pass to child without causing re-render\n<ItemList onDelete={handleClick} />\n\nRule: Don\'t use them everywhere — only when you have measured a performance problem. Premature optimization adds complexity.',
+          },
+          {
+            id: 'react6',
+            question: 'What is the difference between controlled and uncontrolled components?',
+            answer: 'Controlled: Form data is managed by React state — single source of truth.\nUncontrolled: Form data is managed by the DOM — accessed via ref.\n\n📌 Practical Example:\n// Controlled — React owns the value\nfunction ControlledForm() {\n  const [name, setName] = useState("");\n  return (\n    <input\n      value={name}\n      onChange={e => setName(e.target.value)}\n    />\n  );\n}\n\n// Uncontrolled — DOM owns the value\nfunction UncontrolledForm() {\n  const inputRef = useRef();\n  const handleSubmit = () => {\n    console.log(inputRef.current.value);\n  };\n  return <input ref={inputRef} />;\n}\n\nPrefer controlled components — easier to validate, test, and manage.',
+          },
+        ],
+      },
+      {
+        id: 'react-advanced',
+        label: 'Advanced React',
+        questions: [
+          {
+            id: 'react7',
+            question: 'What is React.memo and when do you use it?',
+            answer: 'React.memo is a HOC that prevents a functional component from re-rendering if its props haven\'t changed.\n\n📌 Practical Example:\nconst UserCard = React.memo(function UserCard({ user }) {\n  console.log("Rendering UserCard");\n  return <div>{user.name}</div>;\n});\n\nfunction App() {\n  const [count, setCount] = useState(0);\n  const user = { name: "Amar" }; // new object every render!\n\n  return (\n    <>\n      <button onClick={() => setCount(c => c + 1)}>+</button>\n      <UserCard user={user} /> {/* re-renders anyway! */}\n    </>\n  );\n}\n\nProblem: Object reference changes each render even if content is same.\nFix: Use useMemo for the user object or move it outside the component.',
+          },
+          {
+            id: 'react8',
+            question: 'What is the useReducer hook? When to use it over useState?',
+            answer: 'useReducer manages complex state with multiple sub-values or next state depends on previous.\n\n📌 Practical Example:\nconst initialState = { count: 0, step: 1 };\n\nfunction reducer(state, action) {\n  switch (action.type) {\n    case "increment": return { ...state, count: state.count + state.step };\n    case "decrement": return { ...state, count: state.count - state.step };\n    case "setStep":   return { ...state, step: action.payload };\n    default: return state;\n  }\n}\n\nfunction Counter() {\n  const [state, dispatch] = useReducer(reducer, initialState);\n  return (\n    <>\n      <span>{state.count}</span>\n      <button onClick={() => dispatch({ type: "increment" })}>+</button>\n    </>\n  );\n}\n\nUse useReducer when: 3+ related state values, complex state transitions, or logic should be testable in isolation.',
+          },
+        ],
+      },
+    ],
+  },
+  // ─── Unit Testing ─────────────────────────────────────────────────────────
+  {
+    id: 'unit-testing',
+    label: 'Unit Testing',
+    icon: '🧪',
+    color: '#4caf50',
+    subtopics: [
+      {
+        id: 'testing-angular',
+        label: 'Angular Testing',
+        questions: [
+          {
+            id: 'ut1',
+            question: 'How do you unit test an Angular component with TestBed?',
+            answer: 'TestBed creates a testing module that mimics an Angular module for isolated component testing.\n\n📌 Practical Example:\nimport { ComponentFixture, TestBed } from "@angular/core/testing";\nimport { UserComponent } from "./user.component";\nimport { UserService } from "./user.service";\n\ndescribe("UserComponent", () => {\n  let component: UserComponent;\n  let fixture: ComponentFixture<UserComponent>;\n  let mockUserService: jasmine.SpyObj<UserService>;\n\n  beforeEach(async () => {\n    mockUserService = jasmine.createSpyObj("UserService", ["getUser"]);\n    mockUserService.getUser.and.returnValue(of({ name: "Amar" }));\n\n    await TestBed.configureTestingModule({\n      declarations: [UserComponent],\n      providers: [{ provide: UserService, useValue: mockUserService }],\n    }).compileComponents();\n\n    fixture = TestBed.createComponent(UserComponent);\n    component = fixture.componentInstance;\n    fixture.detectChanges(); // triggers ngOnInit\n  });\n\n  it("should display user name", () => {\n    const el = fixture.nativeElement.querySelector("h1");\n    expect(el.textContent).toContain("Amar");\n  });\n});',
+          },
+          {
+            id: 'ut2',
+            question: 'How do you test an Angular service with HttpClientTestingModule?',
+            answer: 'Use HttpClientTestingModule to intercept HTTP calls without real network requests.\n\n📌 Practical Example:\nimport { HttpClientTestingModule, HttpTestingController } from "@angular/common/http/testing";\n\ndescribe("UserService", () => {\n  let service: UserService;\n  let httpMock: HttpTestingController;\n\n  beforeEach(() => {\n    TestBed.configureTestingModule({\n      imports: [HttpClientTestingModule],\n      providers: [UserService],\n    });\n    service = TestBed.inject(UserService);\n    httpMock = TestBed.inject(HttpTestingController);\n  });\n\n  afterEach(() => httpMock.verify()); // ensure no outstanding requests\n\n  it("should fetch user by id", () => {\n    service.getUser(1).subscribe(user => {\n      expect(user.name).toBe("Amar");\n    });\n\n    const req = httpMock.expectOne("/api/users/1");\n    expect(req.request.method).toBe("GET");\n    req.flush({ name: "Amar" }); // mock response\n  });\n});',
+          },
+          {
+            id: 'ut3',
+            question: 'What is the difference between shallow and deep rendering in Angular tests?',
+            answer: 'Shallow rendering: Tests only the component itself — child components are NOT rendered (use NO_ERRORS_SCHEMA).\nDeep rendering: All child components are fully compiled and rendered.\n\n📌 Practical Example:\n// Shallow — ignore child component errors\nawait TestBed.configureTestingModule({\n  declarations: [ParentComponent],\n  schemas: [NO_ERRORS_SCHEMA], // ignore unknown child elements\n}).compileComponents();\n\n// Deep — declare all children\nawait TestBed.configureTestingModule({\n  declarations: [ParentComponent, ChildComponent, HeaderComponent],\n}).compileComponents();\n\nWhen to use shallow: Testing parent logic without worrying about child dependencies.\nWhen to use deep: Testing parent-child interaction and data flow.',
+          },
+        ],
+      },
+      {
+        id: 'testing-react',
+        label: 'React Testing',
+        questions: [
+          {
+            id: 'ut4',
+            question: 'How do you test a React component with React Testing Library?',
+            answer: 'React Testing Library (RTL) tests behavior from the user\'s perspective — not implementation details.\n\n📌 Practical Example:\nimport { render, screen, fireEvent } from "@testing-library/react";\nimport Counter from "./Counter";\n\ndescribe("Counter", () => {\n  it("increments count on button click", () => {\n    render(<Counter />);\n\n    const btn = screen.getByRole("button", { name: /increment/i });\n    const count = screen.getByText("Count: 0");\n\n    fireEvent.click(btn);\n\n    expect(screen.getByText("Count: 1")).toBeInTheDocument();\n  });\n\n  it("shows loading state while fetching", async () => {\n    render(<UserProfile userId={1} />);\n    expect(screen.getByText("Loading...")).toBeInTheDocument();\n    await screen.findByText("Amar"); // waits for async\n  });\n});\n\nKey principle: Query by role/text/label — not by CSS class or component internals.',
+          },
+          {
+            id: 'ut5',
+            question: 'How do you mock API calls in React tests using Jest?',
+            answer: 'Use jest.fn() or mock fetch/axios to control API responses in tests.\n\n📌 Practical Example:\n// Mock global fetch\nglobal.fetch = jest.fn();\n\nbeforeEach(() => {\n  fetch.mockResolvedValueOnce({\n    json: async () => ({ name: "Amar", role: "Developer" }),\n  });\n});\n\nit("displays user data after fetch", async () => {\n  render(<UserProfile userId={1} />);\n  const name = await screen.findByText("Amar");\n  expect(name).toBeInTheDocument();\n  expect(fetch).toHaveBeenCalledWith("/api/users/1");\n});\n\nafterEach(() => jest.clearAllMocks());\n\n// For axios — use jest.mock\njest.mock("axios");\nimport axios from "axios";\naxios.get.mockResolvedValue({ data: { name: "Amar" } });',
+          },
+          {
+            id: 'ut6',
+            question: 'What is the difference between getBy, queryBy, and findBy in RTL?',
+            answer: 'getBy: Throws immediately if element not found. Use for elements that should be there.\nqueryBy: Returns null if not found (no throw). Use to assert element is NOT there.\nfindBy: Returns a Promise — waits for element to appear. Use for async content.\n\n📌 Practical Example:\n// getBy — throws if missing\nconst btn = screen.getByRole("button", { name: /submit/i });\n\n// queryBy — safe check for absence\nconst error = screen.queryByText("Error occurred");\nexpect(error).not.toBeInTheDocument();\n\n// findBy — async wait\nconst user = await screen.findByText("Amar");\n// waits up to 1000ms by default\n\n// All three have *AllBy variants for multiple elements:\nconst items = screen.getAllByRole("listitem");\nexpect(items).toHaveLength(3);',
+          },
+        ],
+      },
+      {
+        id: 'testing-dotnet',
+        label: '.NET Testing',
+        questions: [
+          {
+            id: 'ut7',
+            question: 'How do you write unit tests in .NET using xUnit?',
+            answer: 'xUnit is the most popular .NET testing framework. Use [Fact] for single tests and [Theory] for parameterized tests.\n\n📌 Practical Example:\nusing Xunit;\n\npublic class CalculatorTests\n{\n    private readonly Calculator _calc = new Calculator();\n\n    [Fact]\n    public void Add_TwoPositiveNumbers_ReturnsSum()\n    {\n        var result = _calc.Add(2, 3);\n        Assert.Equal(5, result);\n    }\n\n    [Theory]\n    [InlineData(2, 3, 5)]\n    [InlineData(-1, 1, 0)]\n    [InlineData(0, 0, 0)]\n    public void Add_MultipleInputs_ReturnsExpected(int a, int b, int expected)\n    {\n        var result = _calc.Add(a, b);\n        Assert.Equal(expected, result);\n    }\n\n    [Fact]\n    public void Divide_ByZero_ThrowsException()\n    {\n        Assert.Throws<DivideByZeroException>(() => _calc.Divide(10, 0));\n    }\n}',
+          },
+          {
+            id: 'ut8',
+            question: 'How do you mock dependencies in .NET tests using Moq?',
+            answer: 'Moq creates mock objects for interfaces — isolates the unit under test from its dependencies.\n\n📌 Practical Example:\nusing Moq;\nusing Xunit;\n\npublic class OrderServiceTests\n{\n    [Fact]\n    public async Task GetOrder_ValidId_ReturnsOrder()\n    {\n        // Arrange\n        var mockRepo = new Mock<IOrderRepository>();\n        mockRepo\n            .Setup(r => r.GetByIdAsync(1))\n            .ReturnsAsync(new Order { Id = 1, Total = 250 });\n\n        var service = new OrderService(mockRepo.Object);\n\n        // Act\n        var order = await service.GetOrderAsync(1);\n\n        // Assert\n        Assert.Equal(250, order.Total);\n        mockRepo.Verify(r => r.GetByIdAsync(1), Times.Once);\n    }\n\n    [Fact]\n    public async Task GetOrder_InvalidId_ThrowsNotFoundException()\n    {\n        var mockRepo = new Mock<IOrderRepository>();\n        mockRepo.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Order)null);\n        var service = new OrderService(mockRepo.Object);\n\n        await Assert.ThrowsAsync<NotFoundException>(() => service.GetOrderAsync(99));\n    }\n}',
+          },
+          {
+            id: 'ut9',
+            question: 'What is the Arrange-Act-Assert (AAA) pattern in unit testing?',
+            answer: 'AAA is the standard structure for unit tests — makes them readable and consistent.\n\n• Arrange: Set up test data, mocks, and preconditions\n• Act: Execute the method/code under test\n• Assert: Verify the result matches expectations\n\n📌 Practical Example:\n[Fact]\npublic async Task PlaceOrder_ValidCart_SendsConfirmationEmail()\n{\n    // Arrange\n    var mockEmail = new Mock<IEmailService>();\n    var mockRepo  = new Mock<IOrderRepository>();\n    var service   = new OrderService(mockRepo.Object, mockEmail.Object);\n    var cart = new Cart { Items = new[] { new Item { Price = 100 } } };\n\n    // Act\n    await service.PlaceOrderAsync(cart, "amar@email.com");\n\n    // Assert\n    mockEmail.Verify(\n        e => e.SendAsync("amar@email.com", It.IsAny<string>()),\n        Times.Once\n    );\n}\n\nTip: One assertion per test ideally. If you need many asserts, split into separate tests.',
+          },
+          {
+            id: 'ut10',
+            question: 'What is the difference between unit, integration, and end-to-end tests?',
+            answer: 'Unit Test: Tests a single class/method in isolation. Fast, no DB, no network. Mock all dependencies.\n\nIntegration Test: Tests how multiple components work together — may use real DB, services, or HTTP.\n\nEnd-to-End (E2E) Test: Tests the full system from UI to DB — simulates real user behavior.\n\n📌 Testing Pyramid:\n         /   E2E   /   ← few, slow, expensive (Playwright, Cypress)\n        / Integration/  ← moderate (TestServer, WebApplicationFactory)\n       /  Unit Tests  / ← many, fast, cheap (xUnit + Moq)\n\n📌 .NET Integration Test Example:\nusing Microsoft.AspNetCore.Mvc.Testing;\n\npublic class OrderApiTests : IClassFixture<WebApplicationFactory<Program>>\n{\n    private readonly HttpClient _client;\n    public OrderApiTests(WebApplicationFactory<Program> factory)\n        => _client = factory.CreateClient();\n\n    [Fact]\n    public async Task GetOrders_ReturnsOk()\n    {\n        var response = await _client.GetAsync("/api/orders");\n        response.EnsureSuccessStatusCode();\n    }\n}\n\nRule: 70% unit, 20% integration, 10% E2E.',
           },
         ],
       },
