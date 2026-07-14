@@ -15,22 +15,32 @@ export const topics = [
           {
             id: 'intro1',
             question: 'Tell me about yourself.',
-            answer: 'Hi, I\'m Amarnath. I\'m a Full Stack Developer with around 4.5 years of experience. I completed my Diploma in Computer Engineering and then my B.E. in Computer Science from Anna University.\n\nI\'ve been working at SBNA Software Solutions in Coimbatore since September 2021. My main work involves building web and mobile applications using Angular on the frontend and ASP.NET Core on the backend. I also work with Ionic for mobile apps — both Android and iOS — and I\'ve handled app releases on Google Play Store and Apple App Store.\n\nI have worked on Healthcare and RCM (Revenue Cycle Management) domain projects — building modules for patient data workflows, billing, and claims processing.\n\nOn the cloud side, I work with Azure App Service and I\'ve set up CI/CD pipelines using GitLab to automate deployments. For databases, I use SQL Server and PostgreSQL.\n\nI also use AI tools like Claude AI and GitHub Copilot in my day-to-day work to code faster and better.\n\nI enjoy working in team environments and I\'m comfortable taking ownership from development to deployment.',
+            answer: 'Hi, I\'m Amarnath. I\'m a Senior Angular Developer with 4.5+ years of hands-on experience designing, developing, and maintaining responsive, scalable web and hybrid mobile applications using Angular and Ionic.\n\nI\'ve been working as an Angular Developer at SBNA Software Solutions in Coimbatore since September 2021. My core strength is component-based architecture in Angular, using RxJS for reactive state management to keep the UI fast and data flow predictable across complex modules. I build reusable Angular services and components with dependency injection, which has improved testability and code reuse across 10+ modules on my current project.\n\nAlongside web development, I build cross-platform hybrid mobile apps using Ionic Framework with Cordova for both Android and iOS. I manage the Ionic app configuration and plugin integrations, and I\'ve handled packaging and release of APK/AAB builds to Google Play Store and TestFlight/App Store betas.\n\nI also have working knowledge of .NET Core — C#, ASP.NET Core Web API, and Entity Framework Core — which helps me collaborate more closely with backend teams and understand the full end-to-end architecture when integrating RESTful APIs.\n\nI write unit tests with Jasmine and Karma, use Git/npm/Webpack for version control and builds, and work within Agile/Scrum teams, participating actively in code reviews. I also use AI-assisted tools like Claude AI and GitHub Copilot with prompt engineering to speed up development and improve code quality.',
           },
           {
             id: 'intro2',
             question: 'What are your core technical skills?',
-            answer: 'Frontend: Angular, TypeScript, RxJS, HTML5, CSS3, SASS, Bootstrap\n\nBackend: ASP.NET Core, .NET Core, RESTful APIs, Entity Framework Core, LINQ, Microservices\n\nMobile: Ionic Framework, Cordova, Android & iOS — including Google Play and App Store releases\n\nDatabase: SQL Server, PostgreSQL, EF Core Migrations\n\nCloud & DevOps: Azure App Service, Azure DevOps, CI/CD Pipelines, GitLab CI/CD\n\nAI Tools: Claude AI, GitHub Copilot, Prompt Engineering',
+            answer: 'Frontend: Angular (component-based architecture), TypeScript, JavaScript (ES6+), RxJS, HTML5, CSS3, SCSS/SASS, Bootstrap, Angular CLI, Angular Services & Dependency Injection, Responsive Web Design\n\nMobile: Ionic Framework, Cordova, cross-platform hybrid app development (Android & iOS), App Store & Google Play deployment\n\n.NET / Backend (working knowledge): C#, ASP.NET Core Web API, Entity Framework / EF Core\n\nAPI Integration: RESTful APIs, JSON, HTTP Client, Async/Await workflows\n\nTesting & Tools: Jasmine, Karma, Unit Testing, Git, npm, Webpack, Cross-Browser Compatibility\n\nMethodology: Agile/Scrum, Code Reviews, Coding Standards & Best Practices\n\nAI-Assisted Development: Claude AI, GitHub Copilot, Prompt Engineering',
           },
           {
             id: 'intro3',
             question: 'How many years of experience do you have and where do you work?',
-            answer: 'I have 4.5+ years of experience as a Full Stack Developer.\n\nI\'ve been working at SBNA Software Solutions, Coimbatore since September 2021.\n\nI work on end-to-end development — from building Angular frontends and ASP.NET Core APIs to deploying apps on Azure and releasing mobile apps on Play Store and App Store.',
+            answer: 'I have 4.5+ years of experience as a Senior Angular Developer.\n\nI\'ve been working at SBNA Software Solutions, Coimbatore since September 2021, as an Angular Developer.\n\nMy work centers on building responsive Angular web apps and Ionic/Cordova hybrid mobile apps for Android and iOS, integrating them with RESTful APIs. I also bring a working knowledge of .NET Core so I can collaborate closely with backend teams on the API side.',
           },
           {
             id: 'intro4',
             question: 'What is your educational background?',
             answer: 'I completed my Diploma in Computer Engineering from Directorate of Technical Education, Tenkasi (2014–2017).\n\nThen I completed my Bachelor of Engineering in Computer Science from Anna University, Tirunelveli (2017–2020).',
+          },
+          {
+            id: 'intro5',
+            question: 'Tell me about your mobile app development experience.',
+            answer: 'I build cross-platform hybrid mobile apps using the Ionic Framework with Cordova, targeting both Android and iOS from a single Angular-based codebase.\n\nMy responsibilities include managing the Ionic app configuration (config.xml) and environment settings, integrating native plugins, and ensuring consistent UI/UX across platforms. On the release side, I\'ve packaged and shipped APK/AAB builds to the Google Play Store and handled TestFlight beta testing and App Store releases for iOS.\n\nThis lets me own the mobile delivery pipeline end-to-end — from building the UI in Angular/Ionic to getting it live in the app stores.',
+          },
+          {
+            id: 'intro6',
+            question: 'How do you use AI tools in your day-to-day development?',
+            answer: 'I use AI-assisted development tools like Claude AI and GitHub Copilot regularly, along with prompt engineering, to speed up coding and improve quality.\n\nIn practice, this means using them to scaffold Angular components/services faster, get a second opinion while debugging UI or data-flow issues, and speed up code reviews by catching issues early. It\'s become a core part of how I work, not just an occasional aid.',
           },
         ],
       },
