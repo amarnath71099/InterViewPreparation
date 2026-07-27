@@ -2,7 +2,12 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { topics } from './data/questions'
 import initSqlJs from 'sql.js'
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import mammoth from 'mammoth/mammoth.browser'
 import './App.css'
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 // ─── Code Utilities ──────────────────────────────────────────────────────────
 
@@ -44,7 +49,7 @@ function extractCode(answer) {
 
 function detectLanguage(code) {
   if (/@Component|@Injectable|@Input|@Output|ngOnInit|Observable|import.*from '@angular|selector:|templateUrl|standalone/.test(code)) return 'typescript'
-  if (/using System|namespace |DbContext|IEnumerable|async Task|Console\.|\.NET|SqlConnection|HttpClient|IServiceCollection|\[ApiController\]|\[HttpGet\]/.test(code)) return 'csharp'
+  if (/using System|namespace |DbContext|IEnumerable|async Task|Console\.|\.NET|SqlConnection|HttpClient|IServiceCollection|\[ApiController\]|\[HttpGet\]|Dictionary<|List<|HashSet<|Queue<|PriorityQueue<|\.Length\b|GetValueOrDefault|TryGetValue|readonly |static \w+(\[,\])? \w+\(|public \w+(\[,\])? \w+\(|private \w+(\[,\])? \w+\(|new\(\)|int\[\]|string\[\]|char\[\]|\bvar \w+ = new /.test(code)) return 'csharp'
   if (/^\s*(SELECT\s|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE\s+(TABLE|INDEX|VIEW|PROCEDURE|FUNCTION)|ALTER\s+TABLE|DROP\s+(TABLE|INDEX|VIEW)|WITH\s+\w+\s+AS\s*\(|MERGE\s+INTO|BEGIN\s+(TRAN|TRANSACTION)|DECLARE\s+@)/im.test(code)) return 'sql'
   if (/kubectl|helm |apiVersion:|kind:\s*(Deployment|Service|Pod)|spec:\s*$/.test(code)) return 'bash'
   if (/az |docker |FROM |RUN |COPY |helm|#!/.test(code)) return 'bash'
@@ -85,12 +90,45 @@ function translateSqlForSqlite(code) {
     .replace(/\bISNULL\s*\(/gi, 'IFNULL(')
 }
 
+// Split a C# snippet's top-level content into three buckets, tracking brace depth
+// line-by-line (string literals are blanked first so braces inside interpolated/format
+// strings don't distort the count):
+//   - typeDefs: full class/interface/struct/enum blocks — valid standalone at file scope
+//   - members:  bare `static` fields/methods — C# has no free-floating methods outside a
+//               type, so these must become members of the generated Program class instead
+//   - usage:    loose statements — go inside Main()
+function splitCSharpTopLevel(code) {
+  const lines = code.split('\n')
+  let depth = 0
+  let currentBucket = null
+  const typeDefs = []
+  const members = []
+  const usage = []
+  for (const line of lines) {
+    const braceCounted = line.replace(/"(?:[^"\\]|\\.)*"/g, '""')
+    const trimmed = line.trim()
+    if (depth === 0 && currentBucket === null) {
+      const isTypeStart = /^(public |private |internal )?(static |abstract |sealed |partial )*(class|interface|struct|enum)\s+\w+/.test(trimmed)
+      const isMemberStart = /^(public |private |internal )?static\b/.test(trimmed)
+      currentBucket = isTypeStart ? 'typeDefs' : isMemberStart ? 'members' : 'usage'
+    }
+    const bucket = currentBucket === 'typeDefs' ? typeDefs : currentBucket === 'members' ? members : usage
+    bucket.push(line)
+    depth += (braceCounted.match(/\{/g) || []).length
+    depth -= (braceCounted.match(/\}/g) || []).length
+    if (depth <= 0) {
+      depth = Math.max(depth, 0)
+      currentBucket = null
+    }
+  }
+  return { typeDefs: typeDefs.join('\n').trim(), members: members.join('\n').trim(), usage: usage.join('\n').trim() }
+}
+
 // Wrap partial snippets in a runnable shell
 function wrapForExecution(code, lang) {
   if (lang === 'csharp') {
-    const hasClass = /\bclass\s+\w+/.test(code)
-    const hasMain  = /static.*Main\s*\(|static async Task Main/.test(code)
-    if (hasClass || hasMain) return code
+    const hasMain = /static.*Main\s*\(|static async Task Main/.test(code)
+    if (hasMain) return code
 
     // Strip ASP.NET attributes that won't compile standalone
     const stripped = code.split('\n')
@@ -108,6 +146,12 @@ function wrapForExecution(code, lang) {
       needsProduct && 'class Product { public int Id { get; set; } public string Name { get; set; } = ""; public decimal Price { get; set; } public bool IsActive { get; set; } }',
     ].filter(Boolean).join('\n')
 
+    // Type declarations stay at file scope; bare static fields/methods become Program
+    // members (C# has no free-floating methods outside a type); loose statements go in Main.
+    const { typeDefs, members, usage } = splitCSharpTopLevel(stripped)
+    const usageIndented = usage ? usage.split('\n').map(l => '        ' + l).join('\n') : ''
+    const membersIndented = members ? members.split('\n').map(l => '    ' + l).join('\n') : ''
+
     return `using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -115,12 +159,15 @@ using System.Text;
 using System.Threading.Tasks;
 
 ${stubs}
+${typeDefs}
 
 class Program
 {
-    static async Task Main(string[] args)
+${membersIndented}
+
+    static void Main()
     {
-${stripped.split('\n').map(l => '        ' + l).join('\n')}
+${usageIndented}
     }
 }`
   }
@@ -198,7 +245,12 @@ function stripTypes(ts) {
 }
 
 // ── Wandbox helpers ───────────────────────────────────────────────────────────
+// Prefer a modern .NET runtime (supports local functions, target-typed `new()`,
+// PriorityQueue<,>, etc.) over Wandbox's old Mono compilers, which predate C# 7+.
+// dotnetcore-8.x is skipped: it currently fails on Wandbox's own sandbox infra
+// ("File size limit exceeded" during `dotnet new console` scaffolding), unrelated to our code.
 const WANDBOX_CS_FALLBACKS = [
+  'dotnetcore-6.0.425',
   'mono-6.12.0.122',
   'mono-6.8.0.123',
   'mono-6.4.0.198',
@@ -213,12 +265,14 @@ async function getWandboxCSharpCompiler() {
     const res = await fetch('https://wandbox.org/api/list.json', { signal: AbortSignal.timeout(5000) })
     if (res.ok) {
       const list = await res.json()
-      // pick the newest C# / Mono entry
-      const cs = list.find(c =>
-        c.language === 'C#' ||
-        (c.name || '').toLowerCase().startsWith('mono') ||
-        (c.name || '').toLowerCase().includes('csharp')
-      )
+      const cs =
+        list.find(c => c.language === 'C#' && (c.name || '').startsWith('dotnetcore-6')) ||
+        list.find(c => c.language === 'C#' && (c.name || '').startsWith('dotnetcore') && !(c.name || '').startsWith('dotnetcore-8')) ||
+        list.find(c =>
+          c.language === 'C#' ||
+          (c.name || '').toLowerCase().startsWith('mono') ||
+          (c.name || '').toLowerCase().includes('csharp')
+        )
       const name = cs?.name || WANDBOX_CS_FALLBACKS[0]
       sessionStorage.setItem('wb_cs', name)
       return name
@@ -259,8 +313,15 @@ async function runWithWandbox(code) {
 
   const d = await res.json()
   const stdout = (d.program_output || '').trim()
-  const stderr = [d.compiler_error, d.program_error].filter(Boolean).join('\n').trim()
   const exitCode = String(d.status) === '0' ? 0 : 1
+  // dotnet/Roslyn builds put real error text in compiler_output/compiler_message rather than
+  // compiler_error (which Mono used), but ALSO populate compiler_output on a successful build
+  // (full MSBuild log, warnings included) — only fall back to it when the build actually failed,
+  // or a clean run would get misreported as an error.
+  const stderr = exitCode === 0
+    ? [d.compiler_error, d.program_error].filter(Boolean).join('\n').trim()
+    : [d.compiler_error, d.program_error].filter(Boolean).join('\n').trim() ||
+      [d.compiler_output, d.compiler_message].filter(Boolean).join('\n').trim()
   const version  = `C# — ${compiler} (Wandbox)`
 
   return { stdout, stderr, exitCode, version }
@@ -545,18 +606,261 @@ function CodeRunner({ answer, topicId }) {
   )
 }
 
+// ─── Resume Upload → Self Intro Generator ──────────────────────────────────────
+
+const RESUME_MAX_BYTES = 5 * 1024 * 1024 // 5MB
+
+const KNOWN_SKILLS = [
+  'Angular', 'React', 'Vue', 'ASP.NET Core', '.NET Core', '.NET', 'C#', 'Java', 'Python',
+  'JavaScript', 'TypeScript', 'Node.js', 'Express', 'Ionic', 'Cordova', 'Flutter', 'React Native',
+  'Azure', 'AWS', 'GCP', 'SQL Server', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Docker',
+  'Kubernetes', 'CI/CD', 'Jenkins', 'GitLab', 'GitHub Actions', 'REST', 'GraphQL', 'Microservices',
+  'Entity Framework', 'RxJS', 'HTML', 'CSS', 'SCSS', 'Bootstrap', 'Tailwind', 'Git', 'Agile', 'Scrum',
+]
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function extractSkills(text) {
+  return KNOWN_SKILLS.filter(skill => new RegExp(`\\b${escapeRegExp(skill)}\\b`, 'i').test(text))
+}
+
+function extractName(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  for (const line of lines.slice(0, 6)) {
+    if (
+      line.length < 40 &&
+      /^[A-Z][a-zA-Z.'-]+(\s+[A-Z][a-zA-Z.'-]+){1,3}$/.test(line) &&
+      !/resume|curriculum|vitae|profile|summary|objective/i.test(line)
+    ) {
+      return line
+    }
+  }
+  return null
+}
+
+function extractYears(text) {
+  const m = text.match(/(\d+(?:\.\d+)?)\+?\s*years?\s+(?:of\s+)?experience/i)
+  return m ? m[1] : null
+}
+
+function extractTitle(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 15)
+  for (const line of lines) {
+    if (
+      line.length < 60 &&
+      /developer|engineer|architect|analyst|consultant|manager/i.test(line) &&
+      !/resume|curriculum|profile|summary|objective/i.test(line)
+    ) {
+      return line
+    }
+  }
+  return null
+}
+
+function extractEmployer(text) {
+  const idx = text.search(/present/i)
+  if (idx === -1) return null
+  const before = text.slice(Math.max(0, idx - 150), idx)
+  const lines = before.split('\n').map(l => l.trim()).filter(Boolean)
+  const line = lines[lines.length - 1]
+  if (!line) return null
+  // Resume lines here are usually "Company - Role - Dates" or "Company | Role | Dates" — take just the company.
+  return line.split(/\s+[-–|]\s+/)[0].trim()
+}
+
+function generateSelfIntro({ name, title, years, skills, employer }) {
+  const skillList = skills.slice(0, 5).join(', ')
+  const namePart = name || '[Your Name]'
+  const titlePart = title ? `, ${title.replace(/^(senior|junior|lead)\s+/i, m => m)}` : ''
+  const yearsPart = years ? ` with ${years}+ years of experience` : ''
+  const skillsPart = skillList ? ` building applications using ${skillList}` : ' building software applications'
+  const employerPart = employer ? ` I'm currently with ${employer}.` : ''
+
+  const written =
+    `Hi, I'm ${namePart}${titlePart}${yearsPart}${skillsPart}.${employerPart}\n\n` +
+    `That's a quick snapshot generated from your resume — feel free to edit any part of it before using it in an interview.`
+
+  const spoken =
+    `"Hi, I'm ${namePart}${titlePart ? ',' + titlePart.slice(1) : ''}${years ? ` with about ${years} years of experience` : ''}.` +
+    `${skillList ? ` I mainly work with ${skillList}.` : ''}${employer ? ` I'm currently with ${employer}.` : ''}` +
+    ` That's a quick snapshot of my background — happy to go deeper into any of it."`
+
+  return { written, spoken }
+}
+
+async function extractTextFromFile(file) {
+  const arrayBuffer = await file.arrayBuffer()
+  const name = file.name.toLowerCase()
+
+  if (name.endsWith('.pdf') || file.type === 'application/pdf') {
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
+    let text = ''
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i)
+      const content = await page.getTextContent()
+      // getTextContent() has no notion of "lines" — reconstruct them from each item's
+      // vertical position (transform[5]), since consecutive items on the same visual
+      // line share (roughly) the same y-coordinate.
+      let lastY = null
+      for (const item of content.items) {
+        const y = item.transform[5]
+        if (lastY !== null && Math.abs(y - lastY) > 1) text += '\n'
+        text += item.str
+        lastY = y
+      }
+      text += '\n'
+    }
+    return text
+  }
+
+  if (name.endsWith('.docx') || file.type.includes('officedocument.wordprocessingml')) {
+    const result = await mammoth.extractRawText({ arrayBuffer })
+    return result.value
+  }
+
+  if (name.endsWith('.doc') || file.type === 'application/msword') {
+    throw new Error('Legacy .doc files can\'t be parsed in the browser. Please save your resume as .docx or .pdf and try again.')
+  }
+
+  throw new Error('Unsupported file type. Please upload a .pdf or .docx resume.')
+}
+
+function ResumeUpload() {
+  const [status, setStatus] = useState('idle') // idle | parsing | done | error
+  const [error, setError] = useState('')
+  const [rawText, setRawText] = useState('')
+  const [intro, setIntro] = useState(null)
+  const [showRaw, setShowRaw] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const fileInputRef = useRef(null)
+
+  async function handleFile(file) {
+    if (!file) return
+    setError('')
+    setIntro(null)
+    setRawText('')
+    setCopied(false)
+
+    if (file.size > RESUME_MAX_BYTES) {
+      setStatus('error')
+      setError(`"${file.name}" is ${(file.size / 1024 / 1024).toFixed(1)}MB — please upload a file under 5MB.`)
+      return
+    }
+
+    setStatus('parsing')
+    try {
+      const text = await extractTextFromFile(file)
+      if (!text.trim()) {
+        throw new Error('Could not find any readable text in that file — is it a scanned/image-only PDF?')
+      }
+      const fields = {
+        name: extractName(text),
+        title: extractTitle(text),
+        years: extractYears(text),
+        employer: extractEmployer(text),
+        skills: extractSkills(text),
+      }
+      setRawText(text)
+      setIntro(generateSelfIntro(fields))
+      setStatus('done')
+    } catch (e) {
+      setStatus('error')
+      setError(e.message || 'Something went wrong reading that file.')
+    }
+  }
+
+  function onDrop(e) {
+    e.preventDefault()
+    handleFile(e.dataTransfer.files?.[0])
+  }
+
+  function copySpoken() {
+    if (!intro) return
+    navigator.clipboard.writeText(intro.spoken).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    })
+  }
+
+  return (
+    <div className="resume-upload">
+      <div className="resume-upload-intro">
+        <h2>📄 Upload Resume → Get a Self Introduction</h2>
+        <p>Upload your resume (PDF or Word, under 5MB) and get an auto-generated spoken self-introduction based on it.</p>
+      </div>
+
+      <div
+        className={`resume-dropzone ${status === 'parsing' ? 'busy' : ''}`}
+        onClick={() => fileInputRef.current?.click()}
+        onDragOver={e => e.preventDefault()}
+        onDrop={onDrop}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          style={{ display: 'none' }}
+          onChange={e => handleFile(e.target.files?.[0])}
+        />
+        {status === 'parsing'
+          ? <><span className="runner-spinner" /> Reading your resume…</>
+          : <>⬆ Click or drop your resume here (.pdf or .docx, max 5MB)</>
+        }
+      </div>
+
+      {status === 'error' && (
+        <div className="resume-error">✗ {error}</div>
+      )}
+
+      {status === 'done' && intro && (
+        <div className="resume-result">
+          <div className="resume-result-block">
+            <h3>Generated Self Introduction</h3>
+            <p style={{ whiteSpace: 'pre-line' }}>{intro.written}</p>
+          </div>
+
+          <div className="resume-result-block">
+            <div className="resume-result-header">
+              <h3>Sample Interview Answer</h3>
+              <button className="runner-external-link" onClick={copySpoken}>
+                {copied ? '✓ Copied' : 'Copy ↗'}
+              </button>
+            </div>
+            <p>{intro.spoken}</p>
+          </div>
+
+          <button className="resume-toggle-raw" onClick={() => setShowRaw(s => !s)}>
+            {showRaw ? '▾ Hide' : '▸ Show'} extracted resume text (for checking accuracy)
+          </button>
+          {showRaw && <pre className="resume-raw-text">{rawText}</pre>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ─── Main App ─────────────────────────────────────────────────────────────────
 
+// These two topics are kept in questions.js as data (in case they're needed again),
+// but are hidden from navigation now that resume upload replaces them.
+const HIDDEN_TOPIC_IDS = ['self-intro', 'resume-walkthrough']
+const RESUME_UPLOAD_TOPIC = { id: 'resume-upload', label: 'Upload Resume', icon: '📄', color: '#5b8def' }
+
 export default function App() {
-  const [activeTopic, setActiveTopic] = useState(topics[0].id)
-  const [activeSubtopic, setActiveSubtopic] = useState(topics[0].subtopics[0].id)
+  const visibleTopics = useMemo(() => topics.filter(t => !HIDDEN_TOPIC_IDS.includes(t.id)), [])
+
+  const [activeTopic, setActiveTopic] = useState(RESUME_UPLOAD_TOPIC.id)
+  const [activeSubtopic, setActiveSubtopic] = useState(null)
   const [revealed, setRevealed] = useState({})
   const [search, setSearch] = useState('')
   const [viewMode, setViewMode] = useState('grid')
   const [modalIndex, setModalIndex] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  const topic = topics.find(t => t.id === activeTopic)
+  const isResumeUpload = activeTopic === RESUME_UPLOAD_TOPIC.id
+  const topic = isResumeUpload ? null : visibleTopics.find(t => t.id === activeTopic)
   const subtopic = topic?.subtopics.find(s => s.id === activeSubtopic)
 
   const questions = useMemo(() => {
@@ -571,9 +875,13 @@ export default function App() {
   }, [subtopic, search])
 
   function selectTopic(id) {
-    const t = topics.find(t => t.id === id)
     setActiveTopic(id)
-    setActiveSubtopic(t.subtopics[0].id)
+    if (id === RESUME_UPLOAD_TOPIC.id) {
+      setActiveSubtopic(null)
+    } else {
+      const t = visibleTopics.find(t => t.id === id)
+      setActiveSubtopic(t.subtopics[0].id)
+    }
     setRevealed({})
     setSearch('')
     setModalIndex(null)
@@ -627,7 +935,7 @@ export default function App() {
     setRevealed({})
   }
 
-  const totalQuestions = topics.reduce(
+  const totalQuestions = visibleTopics.reduce(
     (a, t) => a + t.subtopics.reduce((b, s) => b + s.questions.length, 0),
     0
   )
@@ -650,7 +958,18 @@ export default function App() {
         </div>
 
         <nav className="nav">
-          {topics.map(t => (
+          <div className="nav-group">
+            <button
+              className={`nav-topic ${isResumeUpload ? 'active' : ''}`}
+              style={{ '--topic-color': RESUME_UPLOAD_TOPIC.color }}
+              onClick={() => selectTopic(RESUME_UPLOAD_TOPIC.id)}
+            >
+              <span className="nav-icon">{RESUME_UPLOAD_TOPIC.icon}</span>
+              <span className="nav-label">{RESUME_UPLOAD_TOPIC.label}</span>
+            </button>
+          </div>
+
+          {visibleTopics.map(t => (
             <div key={t.id} className="nav-group">
               <button
                 className={`nav-topic ${activeTopic === t.id ? 'active' : ''}`}
@@ -699,70 +1018,76 @@ export default function App() {
           <span className="mobile-topbar-title">Interview Prep</span>
         </div>
 
-        <header className="main-header">
-          <div className="header-row">
-            <div>
-              <h1 className="page-title" style={{ '--topic-color': topic?.color }}>
-                <span>{topic?.icon}</span>
-                <span>{topic?.label}</span>
-                <span className="sep">›</span>
-                <span className="sub-label">{subtopic?.label}</span>
-              </h1>
-              <p className="page-meta">
-                {revealedCount}/{questions.length} answers revealed
-                {search && ' · search active'}
-              </p>
-            </div>
-            <div className="header-actions">
-              <button className="btn" onClick={revealAll}>Reveal All</button>
-              <button className="btn" onClick={hideAll}>Hide All</button>
-              <button
-                className={`btn ${viewMode === 'list' ? 'btn-active' : ''}`}
-                onClick={() => setViewMode(v => (v === 'grid' ? 'list' : 'grid'))}
-              >
-                {viewMode === 'grid' ? '☰ List' : '⊞ Grid'}
-              </button>
-            </div>
-          </div>
-          <input
-            className="search"
-            placeholder="Search questions and answers…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </header>
-
-        {questions.length === 0 ? (
-          <div className="empty">No questions match your search.</div>
-        ) : viewMode === 'grid' ? (
-          <div className="grid">
-            {questions.map((q, i) => (
-              <div key={q.id} className="card" onClick={() => openModal(i)}>
-                <div className="card-inner">
-                  <div className="card-top">
-                    <span className="pill" style={{ background: topic?.color }}>Q{i + 1}</span>
-                    <span className="card-open-hint">Open ↗</span>
-                  </div>
-                  <p className="q-text">{q.question}</p>
-                  <div className="card-footer">
-                    <span className="card-hint">Click to view answer & run code</span>
-                  </div>
+        {isResumeUpload ? (
+          <ResumeUpload />
+        ) : (
+          <>
+            <header className="main-header">
+              <div className="header-row">
+                <div>
+                  <h1 className="page-title" style={{ '--topic-color': topic?.color }}>
+                    <span>{topic?.icon}</span>
+                    <span>{topic?.label}</span>
+                    <span className="sep">›</span>
+                    <span className="sub-label">{subtopic?.label}</span>
+                  </h1>
+                  <p className="page-meta">
+                    {revealedCount}/{questions.length} answers revealed
+                    {search && ' · search active'}
+                  </p>
+                </div>
+                <div className="header-actions">
+                  <button className="btn" onClick={revealAll}>Reveal All</button>
+                  <button className="btn" onClick={hideAll}>Hide All</button>
+                  <button
+                    className={`btn ${viewMode === 'list' ? 'btn-active' : ''}`}
+                    onClick={() => setViewMode(v => (v === 'grid' ? 'list' : 'grid'))}
+                  >
+                    {viewMode === 'grid' ? '☰ List' : '⊞ Grid'}
+                  </button>
                 </div>
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="list">
-            {questions.map((q, i) => (
-              <div key={q.id} className="accordion">
-                <button className="accordion-q" onClick={() => openModal(i)}>
-                  <span className="pill sm" style={{ background: topic?.color }}>Q{i + 1}</span>
-                  <span className="acc-text">{q.question}</span>
-                  <span className="acc-open">Open ↗</span>
-                </button>
+              <input
+                className="search"
+                placeholder="Search questions and answers…"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </header>
+
+            {questions.length === 0 ? (
+              <div className="empty">No questions match your search.</div>
+            ) : viewMode === 'grid' ? (
+              <div className="grid">
+                {questions.map((q, i) => (
+                  <div key={q.id} className="card" onClick={() => openModal(i)}>
+                    <div className="card-inner">
+                      <div className="card-top">
+                        <span className="pill" style={{ background: topic?.color }}>Q{i + 1}</span>
+                        <span className="card-open-hint">Open ↗</span>
+                      </div>
+                      <p className="q-text">{q.question}</p>
+                      <div className="card-footer">
+                        <span className="card-hint">Click to view answer & run code</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            ) : (
+              <div className="list">
+                {questions.map((q, i) => (
+                  <div key={q.id} className="accordion">
+                    <button className="accordion-q" onClick={() => openModal(i)}>
+                      <span className="pill sm" style={{ background: topic?.color }}>Q{i + 1}</span>
+                      <span className="acc-text">{q.question}</span>
+                      <span className="acc-open">Open ↗</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </main>
 
