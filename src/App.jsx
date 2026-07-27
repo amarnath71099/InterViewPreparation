@@ -1,10 +1,12 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { topics } from './data/questions'
+import initSqlJs from 'sql.js'
+import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import './App.css'
 
 // ─── Code Utilities ──────────────────────────────────────────────────────────
 
-const CODE_LINE = /^(\s{2,}|\/\/|#!|\/\*|\*|@|<[a-zA-Z]|{|}|using |public |private |protected |static |var |const |let |async |await |return |if |else |for |while |new |import |export |from |class |interface |enum |type |namespace |app\.|builder\.|kubectl|az |helm |docker|FROM |COPY |RUN |ENTRYPOINT |CMD |apiVersion|kind:|spec:|metadata:|---|\$\s)/
+const CODE_LINE = /^(\s{2,}|\/\/|--\s|#!|\/\*|\*|@|<[a-zA-Z]|{|}|using |public |private |protected |static |var |const |let |async |await |return |if |else |for |while |new |import |export |from |class |interface |enum |type |namespace |app\.|builder\.|kubectl|az |helm |docker|FROM |COPY |RUN |ENTRYPOINT |CMD |apiVersion|kind:|spec:|metadata:|---|\$\s|SELECT |INSERT |UPDATE |DELETE |CREATE |ALTER |DROP |WITH |DECLARE |BEGIN |MERGE |EXEC |INNER JOIN|LEFT JOIN|RIGHT JOIN|FULL JOIN|WHERE |ORDER BY|GROUP BY|HAVING |VALUES)/
 
 function isCodeLine(line) {
   return CODE_LINE.test(line) || /^\s*[{};]/.test(line)
@@ -43,6 +45,7 @@ function extractCode(answer) {
 function detectLanguage(code) {
   if (/@Component|@Injectable|@Input|@Output|ngOnInit|Observable|import.*from '@angular|selector:|templateUrl|standalone/.test(code)) return 'typescript'
   if (/using System|namespace |DbContext|IEnumerable|async Task|Console\.|\.NET|SqlConnection|HttpClient|IServiceCollection|\[ApiController\]|\[HttpGet\]/.test(code)) return 'csharp'
+  if (/^\s*(SELECT\s|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE\s+(TABLE|INDEX|VIEW|PROCEDURE|FUNCTION)|ALTER\s+TABLE|DROP\s+(TABLE|INDEX|VIEW)|WITH\s+\w+\s+AS\s*\(|MERGE\s+INTO|BEGIN\s+(TRAN|TRANSACTION)|DECLARE\s+@)/im.test(code)) return 'sql'
   if (/kubectl|helm |apiVersion:|kind:\s*(Deployment|Service|Pod)|spec:\s*$/.test(code)) return 'bash'
   if (/az |docker |FROM |RUN |COPY |helm|#!/.test(code)) return 'bash'
   if (/import |export |const |=>|interface |type |class /.test(code)) return 'typescript'
@@ -54,6 +57,7 @@ const LANG_LABELS = {
   csharp: 'C#',
   typescript: 'TypeScript',
   javascript: 'JavaScript',
+  sql: 'SQL',
   bash: 'Bash',
 }
 
@@ -61,7 +65,24 @@ const LANG_ICONS = {
   csharp: '⚙️',
   typescript: '🔷',
   javascript: '🟡',
+  sql: '🗄️',
   bash: '🖥️',
+}
+
+// Best-effort T-SQL/Postgres → SQLite compatibility shims (this sandbox runs on SQLite)
+function translateSqlForSqlite(code) {
+  const withLimit = code
+    .split(';')
+    .map(stmt => {
+      const topMatch = stmt.match(/\bSELECT\s+TOP\s+(\d+)\s+/i)
+      if (!topMatch) return stmt
+      return stmt.replace(/\bTOP\s+\d+\s+/i, '') + ` LIMIT ${topMatch[1]}`
+    })
+    .join(';')
+
+  return withLimit
+    .replace(/\bGETDATE\(\)/gi, "datetime('now')")
+    .replace(/\bISNULL\s*\(/gi, 'IFNULL(')
 }
 
 // Wrap partial snippets in a runnable shell
@@ -110,6 +131,10 @@ ${stripped.split('\n').map(l => '        ' + l).join('\n')}
       .filter(l => !/^import.*from '@angular|^@Component|^@Injectable|^@Input|^@Output/.test(l.trim()))
       .join('\n')
     return stripped
+  }
+
+  if (lang === 'sql') {
+    return translateSqlForSqlite(code).trim()
   }
 
   return code
@@ -241,6 +266,45 @@ async function runWithWandbox(code) {
   return { stdout, stderr, exitCode, version }
 }
 
+// ── In-browser SQL runner — real SQLite engine (sql.js / WASM), no server ────
+let sqlJsPromise = null
+function getSqlJs() {
+  if (!sqlJsPromise) {
+    sqlJsPromise = initSqlJs({ locateFile: () => sqlWasmUrl })
+  }
+  return sqlJsPromise
+}
+
+function formatSqlResults(results) {
+  if (!results.length) return '(no rows returned — statement executed OK)'
+  return results
+    .map(r => {
+      const header = r.columns.join(' | ')
+      const sep = r.columns.map(() => '---').join(' | ')
+      const rows = r.values.map(row => row.map(v => (v === null ? 'NULL' : String(v))).join(' | '))
+      return [header, sep, ...rows].join('\n')
+    })
+    .join('\n\n')
+}
+
+async function runSql(code) {
+  const SQL = await getSqlJs()
+  const db = new SQL.Database()
+  try {
+    const results = db.exec(code)
+    return { stdout: formatSqlResults(results), stderr: '', exitCode: 0, version: 'SQL — SQLite engine (sql.js, in-browser)' }
+  } catch (e) {
+    return {
+      stdout: '',
+      stderr: `${e.message}\n\nThis sandbox runs standard SQL via SQLite. T-SQL/Postgres-only syntax (IDENTITY, square-bracket names, stored procs, etc.) may need small edits — or click "Open in DB Fiddle" below to run it against a real dialect.`,
+      exitCode: 1,
+      version: 'SQL — SQLite engine (sql.js, in-browser)',
+    }
+  } finally {
+    db.close()
+  }
+}
+
 // ── Main dispatcher ───────────────────────────────────────────────────────────
 async function runCode(code, lang) {
   if (lang === 'javascript') {
@@ -253,6 +317,9 @@ async function runCode(code, lang) {
   }
   if (lang === 'csharp') {
     return runWithWandbox(code)
+  }
+  if (lang === 'sql') {
+    return runSql(code)
   }
   // bash / yaml / dockerfile — can't run in browser
   return {
@@ -319,7 +386,7 @@ function CodeRunner({ answer, topicId }) {
     setOutput(null)
   }
 
-  const canRun = ['csharp', 'typescript', 'javascript', 'bash'].includes(lang)
+  const canRun = ['csharp', 'typescript', 'javascript', 'sql', 'bash'].includes(lang)
   const hasCode = rawCode.trim().length > 10
 
   if (!hasCode) return null
@@ -402,7 +469,7 @@ function CodeRunner({ answer, topicId }) {
           </div>
 
           <div className="runner-hint">
-            Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to run · <kbd>Tab</kbd> to indent · Powered by Piston API (free)
+            Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to run · <kbd>Tab</kbd> to indent · JS/TS run in-browser · C# via Wandbox · SQL via in-browser SQLite
           </div>
 
           {/* Output Panel */}
@@ -433,6 +500,17 @@ function CodeRunner({ answer, topicId }) {
                       title="Open in .NET Fiddle"
                     >
                       Open in .NET Fiddle ↗
+                    </a>
+                  )}
+                  {lang === 'sql' && (
+                    <a
+                      className="runner-external-link"
+                      href="https://www.db-fiddle.com/"
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Open in DB Fiddle"
+                    >
+                      Open in DB Fiddle ↗
                     </a>
                   )}
                 </div>
