@@ -704,11 +704,10 @@ function extractSummarySection(text) {
   return joined.replace(/^(immediate\s+joiner|quick\s+joiner|available\s+immediately)\.?\s*/i, '') || null
 }
 
-// Picks one concrete, number-backed bullet point from the experience section, if any.
-// Bullets often wrap across multiple lines in extracted PDF/DOCX text, so continuation
-// lines (anything that isn't a new bullet, blank, or an ALL-CAPS section header) get folded
-// into the bullet they belong to before picking one.
-function extractHighlight(text) {
+// Collects every bullet point from the resume (experience/projects sections), joining
+// wrapped continuation lines (anything that isn't a new bullet, blank, or an ALL-CAPS
+// section header) into the bullet they belong to.
+function extractBullets(text) {
   const lines = text.split('\n').map(l => l.trim())
   const isSectionHeader = l => l.length < 40 && l === l.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(l)
 
@@ -727,14 +726,70 @@ function extractHighlight(text) {
   }
   if (current) bullets.push(current)
 
-  const cleaned = bullets.map(b => b.replace(/\.+$/, '').trim()).filter(Boolean)
-  if (!cleaned.length) return null
-  const withNumber = cleaned.find(l => /\d/.test(l))
-  const chosen = withNumber || cleaned[0]
-  return chosen.charAt(0).toLowerCase() + chosen.slice(1)
+  return bullets
+    .map(b => b.replace(/\.+$/, '').trim())
+    .filter(Boolean)
+    .map(b => b.charAt(0).toLowerCase() + b.slice(1))
 }
 
-function generateSelfIntro({ name, title, years, skills, employer, summary, highlight }) {
+// Picks up to `count` distinct bullets, preferring ones with a concrete number in them.
+function extractHighlights(text, count = 2) {
+  const bullets = extractBullets(text)
+  const withNumber = bullets.filter(b => /\d/.test(b))
+  const rest = bullets.filter(b => !withNumber.includes(b))
+  return [...withNumber, ...rest].slice(0, count)
+}
+
+// Grabs a dedicated "Projects"/"Key Projects" section if the resume has one.
+function extractProjectSection(text) {
+  const lines = text.split('\n').map(l => l.trim())
+  const headerIdx = lines.findIndex(l => /^(key\s+)?projects?(\s+experience)?\s*:?$/i.test(l))
+  if (headerIdx === -1) return null
+
+  const body = []
+  for (let i = headerIdx + 1; i < lines.length; i++) {
+    const line = lines[i]
+    if (!line) continue
+    if (line.length < 40 && line === line.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(line)) break
+    body.push(line.replace(/^[•\-*]\s+/, ''))
+  }
+  const joined = body.join(' ').trim()
+  return joined || null
+}
+
+// Grabs the highest (or first-listed) degree under an "Education" header, preferring an
+// undergraduate/Bachelor's degree specifically, plus the institution named on the line after it.
+function extractEducation(text) {
+  const lines = text.split('\n').map(l => l.trim())
+  const headerIdx = lines.findIndex(l => /^education\s*:?$/i.test(l))
+  if (headerIdx === -1) return null
+
+  const candidates = []
+  for (let i = headerIdx + 1; i < Math.min(lines.length, headerIdx + 12); i++) {
+    const line = lines[i]
+    if (!line) continue
+    if (line.length < 40 && line === line.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(line)) break
+    if (/bachelor|b\.?e\.?\b|b\.?tech|b\.?sc|bca|diploma|master|m\.?e\.?\b|m\.?tech|mca/i.test(line)) {
+      candidates.push({ line, idx: i })
+    }
+  }
+  if (!candidates.length) return null
+
+  const ug = candidates.find(c => /bachelor|b\.?e\.?\b|b\.?tech|b\.?sc|bca/i.test(c.line))
+  const chosen = ug || candidates[0]
+  const degree = chosen.line
+    .replace(/\s*\d{4}\s*[-–]\s*\d{4}\s*$/, '')
+    .replace(/—/g, '-')
+    .trim()
+  const institutionLine = lines[chosen.idx + 1]
+  const institution = institutionLine && institutionLine.length < 60
+    ? institutionLine.split(/\s*[·|,]\s*/)[0].trim()
+    : null
+
+  return { degree, institution }
+}
+
+function generateSelfIntro({ name, title, years, skills, employer, summary, highlight, project, education }) {
   const namePart = name || '[Your Name]'
   const skillList = skills.slice(0, 6).join(', ')
   const titlePart = title ? `, ${title}` : ''
@@ -744,16 +799,20 @@ function generateSelfIntro({ name, title, years, skills, employer, summary, high
     ? ` I'm currently with ${employer}${title ? ` as a${/^[aeiou]/i.test(title) ? 'n' : ''} ${title}` : ''}.`
     : ''
   const highlightSentence = highlight ? ` For example, I've ${highlight}.` : ''
+  const projectSentence = project ? ` One project I'm proud of: I ${project.charAt(0).toLowerCase() + project.slice(1)}.` : ''
+  const educationSentence = education
+    ? ` On the education side, I hold a ${education.degree}${education.institution ? ` from ${education.institution}` : ''}.`
+    : ''
 
   if (summary) {
     // Long, ~1-minute version built from the resume's own summary paragraph.
     const written =
-      `Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence}\n\n` +
-      `That's a fuller, roughly one-minute introduction generated from your resume's summary — ` +
+      `Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence}${projectSentence}${educationSentence}\n\n` +
+      `That's a fuller, roughly one-minute introduction generated from your resume — ` +
       `feel free to trim it down or personalize it further before using it in an interview.`
 
     const spoken =
-      `"Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence} ` +
+      `"Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence}${projectSentence}${educationSentence} ` +
       `That's a bit more about my background — happy to go deeper into any part of it."`
 
     return { written, spoken }
@@ -763,12 +822,12 @@ function generateSelfIntro({ name, title, years, skills, employer, summary, high
   const skillsPart = skillList ? ` building applications using ${skillList}` : ' building software applications'
 
   const written =
-    `Hi, I'm ${namePart}${titlePart}${yearsPart}${skillsPart}.${employerSentence}\n\n` +
+    `Hi, I'm ${namePart}${titlePart}${yearsPart}${skillsPart}.${employerSentence}${projectSentence}${educationSentence}\n\n` +
     `That's a quick snapshot generated from your resume — feel free to edit any part of it before using it in an interview.`
 
   const spoken =
     `"Hi, I'm ${namePart}${titlePart ? ',' + titlePart.slice(1) : ''}${years ? ` with about ${years} years of experience` : ''}.` +
-    `${skillList ? ` I mainly work with ${skillList}.` : ''}${employerSentence}` +
+    `${skillList ? ` I mainly work with ${skillList}.` : ''}${employerSentence}${projectSentence}${educationSentence}` +
     ` That's a quick snapshot of my background — happy to go deeper into any of it."`
 
   return { written, spoken }
@@ -839,6 +898,7 @@ function ResumeUpload() {
       if (!text.trim()) {
         throw new Error('Could not find any readable text in that file — is it a scanned/image-only PDF?')
       }
+      const [highlight, secondBullet] = extractHighlights(text, 2)
       const fields = {
         name: extractName(text),
         title: extractTitle(text),
@@ -846,7 +906,10 @@ function ResumeUpload() {
         employer: extractEmployer(text),
         skills: extractSkills(text),
         summary: extractSummarySection(text),
-        highlight: extractHighlight(text),
+        highlight,
+        // Prefer a dedicated Projects section; fall back to a second, distinct experience bullet.
+        project: extractProjectSection(text) || secondBullet || null,
+        education: extractEducation(text),
       }
       setRawText(text)
       setIntro(generateSelfIntro(fields))
