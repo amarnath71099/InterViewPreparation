@@ -616,6 +616,7 @@ const KNOWN_SKILLS = [
   'Azure', 'AWS', 'GCP', 'SQL Server', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Docker',
   'Kubernetes', 'CI/CD', 'Jenkins', 'GitLab', 'GitHub Actions', 'REST', 'GraphQL', 'Microservices',
   'Entity Framework', 'RxJS', 'HTML', 'CSS', 'SCSS', 'Bootstrap', 'Tailwind', 'Git', 'Agile', 'Scrum',
+  'Jasmine', 'Karma', 'Webpack', 'npm',
 ]
 
 function escapeRegExp(s) {
@@ -626,22 +627,29 @@ function extractSkills(text) {
   return KNOWN_SKILLS.filter(skill => new RegExp(`\\b${escapeRegExp(skill)}\\b`, 'i').test(text))
 }
 
+function toTitleCase(s) {
+  return s.replace(/\w\S*/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+}
+
 function extractName(text) {
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
   for (const line of lines.slice(0, 6)) {
     if (
       line.length < 40 &&
-      /^[A-Z][a-zA-Z.'-]+(\s+[A-Z][a-zA-Z.'-]+){1,3}$/.test(line) &&
+      // Each "word" is a capitalized name or a bare initial (e.g. "AMARNATH S", "Jane A. Doe")
+      /^[A-Z][a-zA-Z.'-]*(\s+[A-Z][a-zA-Z.'-]*){1,3}$/.test(line) &&
       !/resume|curriculum|vitae|profile|summary|objective/i.test(line)
     ) {
-      return line
+      // Resume headers are often ALL CAPS ("AMARNATH S") — that reads oddly out loud, so tidy it up.
+      return line === line.toUpperCase() ? toTitleCase(line) : line
     }
   }
   return null
 }
 
 function extractYears(text) {
-  const m = text.match(/(\d+(?:\.\d+)?)\+?\s*years?\s+(?:of\s+)?experience/i)
+  // Allow filler words between "of" and "experience" — e.g. "4.5+ years of hands-on experience"
+  const m = text.match(/(\d+(?:\.\d+)?)\+?\s*years?\s+(?:of\s+)?(?:[\w-]+\s+){0,4}experience/i)
   return m ? m[1] : null
 }
 
@@ -649,42 +657,118 @@ function extractTitle(text) {
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 15)
   for (const line of lines) {
     if (
-      line.length < 60 &&
+      line.length < 80 &&
       /developer|engineer|architect|analyst|consultant|manager/i.test(line) &&
       !/resume|curriculum|profile|summary|objective/i.test(line)
     ) {
-      return line
+      // Header lines are often "Role | tech · tags · here" — keep just the role.
+      return line.split(/\s*[|·]\s*/)[0].trim()
     }
   }
   return null
 }
 
 function extractEmployer(text) {
-  const idx = text.search(/present/i)
-  if (idx === -1) return null
-  const before = text.slice(Math.max(0, idx - 150), idx)
-  const lines = before.split('\n').map(l => l.trim()).filter(Boolean)
-  const line = lines[lines.length - 1]
-  if (!line) return null
-  // Resume lines here are usually "Company - Role - Dates" or "Company | Role | Dates" — take just the company.
-  return line.split(/\s+[-–|]\s+/)[0].trim()
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  const presentIdx = lines.findIndex(l => /present/i.test(l))
+  if (presentIdx === -1) return null
+
+  // Common layout: "Role ... Date – Present" followed by "Company · Location" on the next line.
+  const nextLine = lines[presentIdx + 1]
+  const looksLikeSectionHeader = l => l.length < 40 && l === l.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(l)
+  if (nextLine && !looksLikeSectionHeader(nextLine) && !/^[•\-*]/.test(nextLine)) {
+    return nextLine.split(/\s*[·|,]\s*/)[0].trim()
+  }
+
+  // Fallback: same-line layout "Company - Role - Present"
+  const seg = lines[presentIdx].split(/\s+[-–|]\s+/)[0].trim()
+  return seg || null
 }
 
-function generateSelfIntro({ name, title, years, skills, employer }) {
-  const skillList = skills.slice(0, 5).join(', ')
+// Grabs the paragraph under a "Professional Summary"/"Summary"/"Profile"/"Objective" header,
+// stopping at the next section header (a short, all-caps-ish line).
+function extractSummarySection(text) {
+  const lines = text.split('\n').map(l => l.trim())
+  const headerIdx = lines.findIndex(l => /^(professional\s+summary|summary|profile|objective|about\s+me)\s*:?$/i.test(l))
+  if (headerIdx === -1) return null
+
+  const body = []
+  for (let i = headerIdx + 1; i < lines.length; i++) {
+    const line = lines[i]
+    if (!line) continue
+    if (line.length < 40 && line === line.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(line)) break
+    body.push(line)
+  }
+  const joined = body.join(' ').trim()
+  // Drop common resume-speak openers that read oddly out loud ("Immediate Joiner.")
+  return joined.replace(/^(immediate\s+joiner|quick\s+joiner|available\s+immediately)\.?\s*/i, '') || null
+}
+
+// Picks one concrete, number-backed bullet point from the experience section, if any.
+// Bullets often wrap across multiple lines in extracted PDF/DOCX text, so continuation
+// lines (anything that isn't a new bullet, blank, or an ALL-CAPS section header) get folded
+// into the bullet they belong to before picking one.
+function extractHighlight(text) {
+  const lines = text.split('\n').map(l => l.trim())
+  const isSectionHeader = l => l.length < 40 && l === l.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(l)
+
+  const bullets = []
+  let current = null
+  for (const line of lines) {
+    if (/^[•\-*]\s+/.test(line)) {
+      if (current) bullets.push(current)
+      current = line.replace(/^[•\-*]\s+/, '')
+    } else if (current && line && !isSectionHeader(line)) {
+      current += ' ' + line
+    } else if (current) {
+      bullets.push(current)
+      current = null
+    }
+  }
+  if (current) bullets.push(current)
+
+  const cleaned = bullets.map(b => b.replace(/\.+$/, '').trim()).filter(Boolean)
+  if (!cleaned.length) return null
+  const withNumber = cleaned.find(l => /\d/.test(l))
+  const chosen = withNumber || cleaned[0]
+  return chosen.charAt(0).toLowerCase() + chosen.slice(1)
+}
+
+function generateSelfIntro({ name, title, years, skills, employer, summary, highlight }) {
   const namePart = name || '[Your Name]'
-  const titlePart = title ? `, ${title.replace(/^(senior|junior|lead)\s+/i, m => m)}` : ''
+  const skillList = skills.slice(0, 6).join(', ')
+  const titlePart = title ? `, ${title}` : ''
   const yearsPart = years ? ` with ${years}+ years of experience` : ''
+
+  const employerSentence = employer
+    ? ` I'm currently with ${employer}${title ? ` as a${/^[aeiou]/i.test(title) ? 'n' : ''} ${title}` : ''}.`
+    : ''
+  const highlightSentence = highlight ? ` For example, I've ${highlight}.` : ''
+
+  if (summary) {
+    // Long, ~1-minute version built from the resume's own summary paragraph.
+    const written =
+      `Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence}\n\n` +
+      `That's a fuller, roughly one-minute introduction generated from your resume's summary — ` +
+      `feel free to trim it down or personalize it further before using it in an interview.`
+
+    const spoken =
+      `"Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence} ` +
+      `That's a bit more about my background — happy to go deeper into any part of it."`
+
+    return { written, spoken }
+  }
+
+  // Fallback: short version, for resumes with no distinct summary section.
   const skillsPart = skillList ? ` building applications using ${skillList}` : ' building software applications'
-  const employerPart = employer ? ` I'm currently with ${employer}.` : ''
 
   const written =
-    `Hi, I'm ${namePart}${titlePart}${yearsPart}${skillsPart}.${employerPart}\n\n` +
+    `Hi, I'm ${namePart}${titlePart}${yearsPart}${skillsPart}.${employerSentence}\n\n` +
     `That's a quick snapshot generated from your resume — feel free to edit any part of it before using it in an interview.`
 
   const spoken =
     `"Hi, I'm ${namePart}${titlePart ? ',' + titlePart.slice(1) : ''}${years ? ` with about ${years} years of experience` : ''}.` +
-    `${skillList ? ` I mainly work with ${skillList}.` : ''}${employer ? ` I'm currently with ${employer}.` : ''}` +
+    `${skillList ? ` I mainly work with ${skillList}.` : ''}${employerSentence}` +
     ` That's a quick snapshot of my background — happy to go deeper into any of it."`
 
   return { written, spoken }
@@ -761,6 +845,8 @@ function ResumeUpload() {
         years: extractYears(text),
         employer: extractEmployer(text),
         skills: extractSkills(text),
+        summary: extractSummarySection(text),
+        highlight: extractHighlight(text),
       }
       setRawText(text)
       setIntro(generateSelfIntro(fields))
