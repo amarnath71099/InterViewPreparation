@@ -687,6 +687,17 @@ function extractEmployer(text) {
 
 // Grabs the paragraph under a "Professional Summary"/"Summary"/"Profile"/"Objective" header,
 // stopping at the next section header (a short, all-caps-ish line).
+// Multi-page resumes often repeat the name/contact header at the top of page 2+; once
+// pdf.js concatenates all pages into one text blob, that repeated header can land in the
+// middle of whatever section happens to span the page break. Recognize and skip it.
+function isContactLine(line) {
+  return /@|linkedin\.com|github\.com|\+?\d[\d\s().-]{7,}\d/.test(line)
+}
+
+function isSectionHeaderLine(line) {
+  return line.length < 40 && line === line.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(line)
+}
+
 function extractSummarySection(text) {
   const lines = text.split('\n').map(l => l.trim())
   const headerIdx = lines.findIndex(l => /^(professional\s+summary|summary|profile|objective|about\s+me)\s*:?$/i.test(l))
@@ -695,8 +706,8 @@ function extractSummarySection(text) {
   const body = []
   for (let i = headerIdx + 1; i < lines.length; i++) {
     const line = lines[i]
-    if (!line) continue
-    if (line.length < 40 && line === line.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(line)) break
+    if (!line || isContactLine(line)) continue
+    if (isSectionHeaderLine(line)) break
     body.push(line)
   }
   const joined = body.join(' ').trim()
@@ -705,19 +716,19 @@ function extractSummarySection(text) {
 }
 
 // Collects every bullet point from the resume (experience/projects sections), joining
-// wrapped continuation lines (anything that isn't a new bullet, blank, or an ALL-CAPS
-// section header) into the bullet they belong to.
+// wrapped continuation lines (anything that isn't a new bullet, blank, contact-header, or
+// an ALL-CAPS section header) into the bullet they belong to.
 function extractBullets(text) {
   const lines = text.split('\n').map(l => l.trim())
-  const isSectionHeader = l => l.length < 40 && l === l.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(l)
 
   const bullets = []
   let current = null
   for (const line of lines) {
+    if (!line || isContactLine(line)) continue
     if (/^[•\-*]\s+/.test(line)) {
       if (current) bullets.push(current)
       current = line.replace(/^[•\-*]\s+/, '')
-    } else if (current && line && !isSectionHeader(line)) {
+    } else if (current && !isSectionHeaderLine(line)) {
       current += ' ' + line
     } else if (current) {
       bullets.push(current)
@@ -749,8 +760,8 @@ function extractProjectSection(text) {
   const body = []
   for (let i = headerIdx + 1; i < lines.length; i++) {
     const line = lines[i]
-    if (!line) continue
-    if (line.length < 40 && line === line.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(line)) break
+    if (!line || isContactLine(line)) continue
+    if (isSectionHeaderLine(line)) break
     body.push(line.replace(/^[•\-*]\s+/, ''))
   }
   const joined = body.join(' ').trim()
@@ -767,8 +778,8 @@ function extractEducation(text) {
   const candidates = []
   for (let i = headerIdx + 1; i < Math.min(lines.length, headerIdx + 12); i++) {
     const line = lines[i]
-    if (!line) continue
-    if (line.length < 40 && line === line.toUpperCase() && /^[A-Z][A-Z\s&/-]+$/.test(line)) break
+    if (!line || isContactLine(line)) continue
+    if (isSectionHeaderLine(line)) break
     if (/bachelor|b\.?e\.?\b|b\.?tech|b\.?sc|bca|diploma|master|m\.?e\.?\b|m\.?tech|mca/i.test(line)) {
       candidates.push({ line, idx: i })
     }
@@ -781,10 +792,13 @@ function extractEducation(text) {
     .replace(/\s*\d{4}\s*[-–]\s*\d{4}\s*$/, '')
     .replace(/—/g, '-')
     .trim()
-  const institutionLine = lines[chosen.idx + 1]
-  const institution = institutionLine && institutionLine.length < 60
-    ? institutionLine.split(/\s*[·|,]\s*/)[0].trim()
-    : null
+  let institution = null
+  for (let i = chosen.idx + 1; i < Math.min(lines.length, chosen.idx + 4); i++) {
+    const line = lines[i]
+    if (!line || isContactLine(line)) continue
+    if (line.length < 60) institution = line.split(/\s*[·|,]\s*/)[0].trim()
+    break
+  }
 
   return { degree, institution }
 }
@@ -805,14 +819,15 @@ function generateSelfIntro({ name, title, years, skills, employer, summary, high
     : ''
 
   if (summary) {
-    // Long, ~1-minute version built from the resume's own summary paragraph.
+    // Long, ~1-minute version built from the resume's own summary paragraph. Employer and
+    // education lead right after the name, then the summary/highlight/project fill in the rest.
     const written =
-      `Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence}${projectSentence}${educationSentence}\n\n` +
+      `Hi, I'm ${namePart}.${employerSentence}${educationSentence} ${summary}${highlightSentence}${projectSentence}\n\n` +
       `That's a fuller, roughly one-minute introduction generated from your resume — ` +
       `feel free to trim it down or personalize it further before using it in an interview.`
 
     const spoken =
-      `"Hi, I'm ${namePart}. ${summary}${employerSentence}${highlightSentence}${projectSentence}${educationSentence} ` +
+      `"Hi, I'm ${namePart}.${employerSentence}${educationSentence} ${summary}${highlightSentence}${projectSentence} ` +
       `That's a bit more about my background — happy to go deeper into any part of it."`
 
     return { written, spoken }
@@ -822,12 +837,12 @@ function generateSelfIntro({ name, title, years, skills, employer, summary, high
   const skillsPart = skillList ? ` building applications using ${skillList}` : ' building software applications'
 
   const written =
-    `Hi, I'm ${namePart}${titlePart}${yearsPart}${skillsPart}.${employerSentence}${projectSentence}${educationSentence}\n\n` +
+    `Hi, I'm ${namePart}${titlePart}${yearsPart}${skillsPart}.${employerSentence}${educationSentence}${highlightSentence}${projectSentence}\n\n` +
     `That's a quick snapshot generated from your resume — feel free to edit any part of it before using it in an interview.`
 
   const spoken =
     `"Hi, I'm ${namePart}${titlePart ? ',' + titlePart.slice(1) : ''}${years ? ` with about ${years} years of experience` : ''}.` +
-    `${skillList ? ` I mainly work with ${skillList}.` : ''}${employerSentence}${projectSentence}${educationSentence}` +
+    `${skillList ? ` I mainly work with ${skillList}.` : ''}${employerSentence}${educationSentence}${highlightSentence}${projectSentence}` +
     ` That's a quick snapshot of my background — happy to go deeper into any of it."`
 
   return { written, spoken }
