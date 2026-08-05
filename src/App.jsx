@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { topics } from './data/questions'
+import { transform as sucraseTransform } from 'sucrase'
 import initSqlJs from 'sql.js'
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url'
 import * as pdfjsLib from 'pdfjs-dist'
@@ -11,7 +12,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 // ─── Code Utilities ──────────────────────────────────────────────────────────
 
-const CODE_LINE = /^(\s{2,}|\/\/|--\s|#!|\/\*|\*|@|<[a-zA-Z]|{|}|using |public |private |protected |static |var |const |let |async |await |return |if |else |for |while |new |import |export |from |class |interface |enum |type |namespace |app\.|builder\.|kubectl|az |helm |docker|FROM |COPY |RUN |ENTRYPOINT |CMD |apiVersion|kind:|spec:|metadata:|---|\$\s|SELECT |INSERT |UPDATE |DELETE |CREATE |ALTER |DROP |WITH |DECLARE |BEGIN |MERGE |EXEC |INNER JOIN|LEFT JOIN|RIGHT JOIN|FULL JOIN|WHERE |ORDER BY|GROUP BY|HAVING |VALUES)/
+const CODE_LINE = /^(\s{2,}|\/\/|--\s|#!|\/\*|\*(?!\*)|\)|@|<[a-zA-Z]|{|}|using |public |private |protected |static |var |const |let |async |await |return |if |else |for |while |do |switch |case |default:|try\b|catch|finally|throw |yield |function |new |import |export |from |class |interface |enum |type |namespace |\w+(\.\w+)+\(|\w+\([^()]*\)\s*\{|kubectl|az |helm |docker|FROM |COPY |RUN |ENTRYPOINT |CMD |apiVersion|kind:|spec:|metadata:|---|\$\s|SELECT |INSERT |UPDATE |DELETE |CREATE |ALTER |DROP |WITH |DECLARE |BEGIN\b|MERGE |EXEC |INNER JOIN|LEFT JOIN|RIGHT JOIN|FULL JOIN|JOIN |SET |AND |OR |COMMIT|ROLLBACK|WHERE |ORDER BY|GROUP BY|HAVING |VALUES)/
 
 function isCodeLine(line) {
   return CODE_LINE.test(line) || /^\s*[{};]/.test(line)
@@ -48,10 +49,10 @@ function extractCode(answer) {
 }
 
 function detectLanguage(code) {
-  if (/@Component|@Injectable|@Input|@Output|ngOnInit|Observable|import.*from '@angular|selector:|templateUrl|standalone/.test(code)) return 'typescript'
-  if (/using System|namespace |DbContext|IEnumerable|async Task|Console\.|\.NET|SqlConnection|HttpClient|IServiceCollection|\[ApiController\]|\[HttpGet\]|Dictionary<|List<|HashSet<|Queue<|PriorityQueue<|\.Length\b|GetValueOrDefault|TryGetValue|readonly |static \w+(\[,\])? \w+\(|public \w+(\[,\])? \w+\(|private \w+(\[,\])? \w+\(|new\(\)|int\[\]|string\[\]|char\[\]|\bvar \w+ = new /.test(code)) return 'csharp'
+  if (/@Component|@Injectable|@Input|@Output|ngOnInit|Observable|import.*from '@angular|selector:\s*['"]|templateUrl|standalone/.test(code)) return 'typescript'
+  if (/using System|namespace |DbContext|IEnumerable|async Task|Console\.|\.NET|SqlConnection|HttpClient|IServiceCollection|\[ApiController\]|\[HttpGet\]|Dictionary<|List<|HashSet<|Queue<|PriorityQueue<|\.Length\b|GetValueOrDefault|TryGetValue|readonly |static \w+(\[,\])? \w+\(|public \w+(\[,\])? \w+\(|private \w+(\[,\])? \w+\(|new\(\)|int\[\]|string\[\]|char\[\]|\bvar \w+ = new |\basync\s+(?!function\b)[\w.]+(<[^<>]*>)?\s+\w+\s*\(|\b(public|private|protected|internal|override)\s+[\w.]+(<[^<>]*>)?\s+\w+\s*\(|\bpublic\s+(int|string|bool|double|float|long|short|byte|char|decimal|void|object)\s+\w|\bbuilder\.(Services|Configuration|Environment|Host|WebHost)\b|\busing var\b|\.\w+Async\(|\bswitch\s*\{|\brecord\s+\w+\s*\(|\bnameof\(/.test(code)) return 'csharp'
   if (/^\s*(SELECT\s|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE\s+(TABLE|INDEX|VIEW|PROCEDURE|FUNCTION)|ALTER\s+TABLE|DROP\s+(TABLE|INDEX|VIEW)|WITH\s+\w+\s+AS\s*\(|MERGE\s+INTO|BEGIN\s+(TRAN|TRANSACTION)|DECLARE\s+@)/im.test(code)) return 'sql'
-  if (/kubectl|helm |apiVersion:|kind:\s*(Deployment|Service|Pod)|spec:\s*$/.test(code)) return 'bash'
+  if (/kubectl|helm |apiVersion:|kind:\s*[A-Z]\w*|spec:\s*$/.test(code)) return 'bash'
   if (/az |docker |FROM |RUN |COPY |helm|#!/.test(code)) return 'bash'
   if (/import |export |const |=>|interface |type |class /.test(code)) return 'typescript'
   if (/function |const |let |var |console\.log/.test(code)) return 'javascript'
@@ -74,6 +75,17 @@ const LANG_ICONS = {
   bash: '🖥️',
 }
 
+// A recursive CTE needs the RECURSIVE keyword in SQLite (T-SQL and some other
+// dialects don't require it) — detect self-referencing WITH clauses and add it.
+function addRecursiveKeyword(code) {
+  return code.replace(/\bWITH\s+(?!RECURSIVE\b)(\w+)\s+AS\s*\(/i, (match, name, offset, str) => {
+    const rest = str.slice(offset + match.length)
+    const selfReferences = new RegExp(`\\b${name}\\b`, 'i').test(rest)
+    const hasUnion = /\bUNION\b/i.test(rest)
+    return selfReferences && hasUnion ? match.replace(/^WITH\s+/i, 'WITH RECURSIVE ') : match
+  })
+}
+
 // Best-effort T-SQL/Postgres → SQLite compatibility shims (this sandbox runs on SQLite)
 function translateSqlForSqlite(code) {
   const withLimit = code
@@ -85,9 +97,13 @@ function translateSqlForSqlite(code) {
     })
     .join(';')
 
-  return withLimit
+  return addRecursiveKeyword(withLimit)
     .replace(/\bGETDATE\(\)/gi, "datetime('now')")
     .replace(/\bISNULL\s*\(/gi, 'IFNULL(')
+    .replace(/\b(INT|INTEGER|BIGINT|SMALLINT|TINYINT)\s+IDENTITY\s*\(\s*\d+\s*,\s*\d+\s*\)/gi, 'INTEGER')
+    .replace(/\bIDENTITY\s*\(\s*\d+\s*,\s*\d+\s*\)/gi, '')
+    .replace(/\bFOREIGN\s+KEY\s+REFERENCES\b/gi, 'REFERENCES')
+    .replace(/\bAS\s*\(([^()]+)\)\s+PERSISTED\b/gi, 'GENERATED ALWAYS AS ($1) STORED')
 }
 
 // Split a C# snippet's top-level content into three buckets, tracking brace depth
@@ -222,6 +238,63 @@ function runInBrowser(code) {
     console.error = origError
     console.warn  = origWarn
     console.info  = origInfo
+  }
+}
+
+// Minimal stand-ins for React so JSX/hook-based snippets can execute without a real
+// render tree — enough to run the logic and see console output, not to render UI.
+const REACT_RUNTIME_STUB = `
+var React = { createElement: function(type, props) { var children = Array.prototype.slice.call(arguments, 2); return { type: type, props: props || {}, children: children }; }, Fragment: Symbol('Fragment') };
+var useState = function(init) { return [typeof init === 'function' ? init() : init, function(){}]; };
+var useEffect = function(fn) { try { var cleanup = fn && fn(); if (typeof cleanup === 'function') cleanup(); } catch (e) {} };
+var useMemo = function(fn) { return fn(); };
+var useCallback = function(fn) { return fn; };
+var useRef = function(init) { return { current: init }; };
+var useContext = function() { return undefined; };
+`
+
+// Decorators (@Component(...), @Injectable(), custom ones) can't resolve at runtime —
+// no import brought in the decorator function — so strip them before running, tracking
+// paren depth since a decorator's argument object often spans several lines.
+function stripDecorators(code) {
+  const lines = code.split('\n')
+  const out = []
+  let skipDepth = 0
+  for (const line of lines) {
+    if (skipDepth > 0) {
+      skipDepth += (line.match(/\(/g) || []).length - (line.match(/\)/g) || []).length
+      continue
+    }
+    const m = line.match(/^\s*@\w+(\s*\()?/)
+    if (m) {
+      if (m[1]) {
+        const opens = (line.match(/\(/g) || []).length
+        const closes = (line.match(/\)/g) || []).length
+        skipDepth = opens - closes
+      }
+      continue
+    }
+    out.push(line)
+  }
+  return out.join('\n')
+}
+
+// Module imports/exports can't resolve in this sandbox (no bundler at runtime).
+function stripImportsExports(code) {
+  return code
+    .replace(/^\s*import\s[^;]*;?\s*$/gm, '')
+    .replace(/^\s*export\s+(default\s+)?/gm, '')
+}
+
+// Transpile TS/JSX down to plain JS the browser can run directly via new Function().
+// Falls back to a best-effort regex strip if the snippet is too fragmentary to parse.
+function transpileForBrowser(code) {
+  const stripped = stripImportsExports(stripDecorators(code))
+  try {
+    const transformed = sucraseTransform(stripped, { transforms: ['typescript', 'jsx'], production: true }).code
+    return REACT_RUNTIME_STUB + transformed
+  } catch {
+    return REACT_RUNTIME_STUB + stripTypes(stripped)
   }
 }
 
@@ -369,10 +442,10 @@ async function runSql(code) {
 // ── Main dispatcher ───────────────────────────────────────────────────────────
 async function runCode(code, lang) {
   if (lang === 'javascript') {
-    return runInBrowser(code)
+    return runInBrowser(transpileForBrowser(code))
   }
   if (lang === 'typescript') {
-    const js = stripTypes(code)
+    const js = transpileForBrowser(code)
     const result = runInBrowser(js)
     return { ...result, version: 'TypeScript → JS (Browser)' }
   }
