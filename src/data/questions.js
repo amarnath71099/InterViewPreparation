@@ -3,6 +3,7 @@ import { microservicesTopic } from './microservices-data';
 import { dsaTopic } from './dsa-data';
 import { importantQuestionsTopic } from './important-questions-data';
 import { interviewStrategyTopic } from './interview-strategy-data';
+import { roadmapTopic } from './roadmap-data';
 
 export const topics = [
   {
@@ -2933,4 +2934,6 @@ export const topics = [
   importantQuestionsTopic,
   // ─── Interview Prep Strategy ──────────────────────────────────────────────
   interviewStrategyTopic,
+  // ─── DSA, System Design & Product Roadmap ────────────────────────────────
+  roadmapTopic,
 ];
